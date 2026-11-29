@@ -21,6 +21,20 @@ fork. This file plus the code is the source of truth.
 - The config is repo-local: a fresh clone has no identity until you set it again. Verify with
   `git config --local --get user.email` before committing.
 
+## Tests first and immutable (hard rule)
+
+- **Write the test before the production code, never the other way round**: bug → failing regression test →
+  fix; feature → test of the expected contract → implementation. Test and code land in the same push.
+- **A written test is frozen.** When it goes red, change the production code. Never edit the assertion to match
+  the code you happened to write, and never buy green with retries, `@Disabled`, sleeps or a "flaky" label.
+- Tests must be deterministic: await the real result (`Deferred`, `StateFlow`, DB query) instead of racing a
+  side effect. If the expected ordering cannot be awaited, the production contract is wrong — fix the code.
+  `DefaultMigrationStrategy` fired `migrationCompletedListener` from a separate coroutine and made
+  `MigratorTest` randomly red; it now awaits the listener in the returned `Deferred`. Keep it that way.
+- `:data` JVM tests use `JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)` and must build `AnimeDatabase` with the
+  same column adapters as `AppModule` (`Animehistory.Adapter`, `Animes.Adapter`, `Episodes.Adapter`), plus a
+  fake `AnimeDatabaseHandler` that runs the blocks directly — see `AnimeExtensionStoreRepositoryImplTest`.
+
 ## Commands
 
 Verification is split into three independent workflows, each running on PRs and on pushes to `main`
@@ -40,7 +54,7 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
 ./gradlew assembleDebug        # fast local build
 ./gradlew assembleEs -Pdisable-code-shrink  # the published variant, without R8 (faster)
 ./gradlew testReleaseUnitTest  # unit tests (what CI runs)
-./gradlew :domain:testReleaseUnitTest --tests "tachiyomi.domain.SomeTest"  # single test/module
+./gradlew :domain:testReleaseUnitTest --tests "eu.kanade.tachiyomi.extension.anime.model.SelectLatestAnimeExtensionsTest"
 ./gradlew assembleRelease -Penable-updater          # release parity w/ CI updater builds
 ./gradlew assembleRelease -Pdisable-code-shrink     # release without R8 (much faster)
 ```
@@ -50,13 +64,10 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
   `disable-code-shrink`, `include-dependency-info` (`buildSrc/src/main/kotlin/mihon/buildlogic/BuildConfig.kt`).
 - Build types: `debug`, `release`, `preview` (release-like, debug-signed, `.debug` appId suffix), `es` (the
   published build: own app id `com.ruuuberth.aniyomi.es`, signed with the project's key), `benchmark`.
-- Unit tests are few: `app/src/test` (migration + HLS downloader), `domain/src/test`, `core/common/src/test`
-  (JUnit Platform + kotest/mockk, `useJUnitPlatform()`). `mockwebserver` is in the shared `test` version-catalog
-  bundle, used by `app/src/test/.../HlsDownloaderTest.kt`.
-- `MigratorTest` used to fail at random: `DefaultMigrationStrategy` notified `migrationCompletedListener`
-  from a fire-and-forget coroutine on `Dispatchers.IO`, so awaiting the returned `Deferred` did not guarantee
-  the listener had run. It is now awaited as part of the result — keep it that way; a random red test there
-  means somebody reintroduced the race, not a test to retry or silence.
+- Unit tests live in `app/src/test` (migration + HLS downloader + installer cancellation), `domain/src/test`,
+  `data/src/test` (extension store) and `core/common/src/test` (JUnit Platform + kotest/mockk,
+  `useJUnitPlatform()` from `buildSrc/.../ProjectExtensions.kt`). `mockwebserver` is in the shared `test`
+  version-catalog bundle, used by `app/src/test/.../HlsDownloaderTest.kt`.
 - Maven Central (`repo.maven.apache.org`) answers HTTP 429 to shared CI egress IPs. Two mitigations, keep both:
   every repository block (`settings.gradle.kts` pluginManagement + dependencyResolutionManagement,
   `buildSrc/build.gradle.kts`) lists the Google mirror `https://maven-central.storage-download.googleapis.com/maven2/`
