@@ -3,7 +3,7 @@ package mihon.core.migration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 interface MigrationStrategy {
     operator fun invoke(migrations: List<Migration>): Deferred<Boolean>
@@ -22,11 +22,14 @@ class DefaultMigrationStrategy(
 
         val chain = migrationJobFactory.create(migrations)
 
-        launch {
-            if (chain.await()) migrationCompletedListener()
-        }.start()
-
-        chain
+        // The completion listener is part of the returned result. Notifying it from a separate
+        // fire-and-forget coroutine let awaiters resume before it ran, so Migrator.awaitAndRelease()
+        // could return before the new version code was persisted.
+        async {
+            val completed = chain.await()
+            if (completed) migrationCompletedListener()
+            completed
+        }
     }
 }
 

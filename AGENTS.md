@@ -53,8 +53,10 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
 - Unit tests are few: `app/src/test` (migration + HLS downloader), `domain/src/test`, `core/common/src/test`
   (JUnit Platform + kotest/mockk, `useJUnitPlatform()`). `mockwebserver` is in the shared `test` version-catalog
   bundle, used by `app/src/test/.../HlsDownloaderTest.kt`.
-- `testReleaseUnitTest` is occasionally flaky (`MigratorTest.initialVersion`): rerun with
-  `gh run rerun <id> --failed` before digging into the code.
+- `MigratorTest` used to fail at random: `DefaultMigrationStrategy` notified `migrationCompletedListener`
+  from a fire-and-forget coroutine on `Dispatchers.IO`, so awaiting the returned `Deferred` did not guarantee
+  the listener had run. It is now awaited as part of the result — keep it that way; a random red test there
+  means somebody reintroduced the race, not a test to retry or silence.
 - Maven Central (`repo.maven.apache.org`) answers HTTP 429 to shared CI egress IPs. Two mitigations, keep both:
   every repository block (`settings.gradle.kts` pluginManagement + dependencyResolutionManagement,
   `buildSrc/build.gradle.kts`) lists the Google mirror `https://maven-central.storage-download.googleapis.com/maven2/`
