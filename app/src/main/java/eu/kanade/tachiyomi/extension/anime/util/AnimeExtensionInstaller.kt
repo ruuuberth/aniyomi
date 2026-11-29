@@ -324,8 +324,10 @@ internal class AnimeExtensionInstaller(private val context: Context) {
                     synchronized(downloadLock) { recoveredDownloads.add(id) }
                     hasRunningDownload = true
                 } else if (info.belongsToExtensionDownloads &&
-                    (info.status == DownloadManager.STATUS_SUCCESSFUL ||
-                        info.status == DownloadManager.STATUS_FAILED)
+                    (
+                        info.status == DownloadManager.STATUS_SUCCESSFUL ||
+                            info.status == DownloadManager.STATUS_FAILED
+                    )
                 ) {
                     downloads += id to info
                 }
