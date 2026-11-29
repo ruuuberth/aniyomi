@@ -317,18 +317,15 @@ internal class AnimeExtensionInstaller(private val context: Context) {
                 val id = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
                 val isRunning = info.status == DownloadManager.STATUS_PENDING ||
                     info.status == DownloadManager.STATUS_RUNNING
+                val isFinished = info.status == DownloadManager.STATUS_SUCCESSFUL ||
+                    info.status == DownloadManager.STATUS_FAILED
 
                 if (isRunning) {
                     // The process died while downloading: re-register the completion receiver
                     // and remember this id, since it has no in-memory StateFlow anymore.
                     synchronized(downloadLock) { recoveredDownloads.add(id) }
                     hasRunningDownload = true
-                } else if (info.belongsToExtensionDownloads &&
-                    (
-                        info.status == DownloadManager.STATUS_SUCCESSFUL ||
-                            info.status == DownloadManager.STATUS_FAILED
-                    )
-                ) {
+                } else if (info.belongsToExtensionDownloads && isFinished) {
                     downloads += id to info
                 }
             }
