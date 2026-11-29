@@ -16,6 +16,8 @@ dependencies {
 }
 
 repositories {
+    // Mirror of Maven Central, see settings.gradle.kts: avoids HTTP 429 from repo.maven.apache.org.
+    maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
     gradlePluginPortal()
     mavenCentral()
     google()

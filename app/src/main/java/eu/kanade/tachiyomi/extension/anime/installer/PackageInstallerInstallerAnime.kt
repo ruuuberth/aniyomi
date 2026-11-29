@@ -93,13 +93,20 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
         activeSession?.let { (activeEntry, sessionId) ->
             if (activeEntry == entry) {
                 packageInstaller.abandonSession(sessionId)
-                return false
+                activeSession = null
+                // Abandoning the session means PackageInstaller will not send a result for it.
+                // Remove the entry from the queue now instead of leaving the service waiting.
+                return true
             }
         }
         return true
     }
 
     override fun onDestroy() {
+        activeSession?.let { (_, sessionId) ->
+            packageInstaller.abandonSession(sessionId)
+            activeSession = null
+        }
         service.unregisterReceiver(packageActionReceiver)
         super.onDestroy()
     }

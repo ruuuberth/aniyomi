@@ -23,12 +23,22 @@ fork. This file plus the code is the source of truth.
 
 ## Commands
 
-CI order (`.github/workflows/build_push.yml`, "CI"): `spotlessCheck` → `assembleRelease -Penable-updater` →
-`testReleaseUnitTest`. The PR workflow (`build_pull_request.yml`) is the same minus the updater flag.
+Verification is split into three independent workflows, each running on PRs and on pushes to `anime-only`
+(also `workflow_dispatch`), so a format failure no longer hides compile or test results:
+
+- `.github/workflows/format.yml` ("Format") → `./gradlew spotlessCheck`.
+- `.github/workflows/build.yml` ("Build") → `./gradlew assembleRelease` + `assembleEs -Pdisable-code-shrink`
+  (both with `-Penable-updater` on branch pushes, without it on PRs), uploads the unsigned APK and mapping.
+- `.github/workflows/test.yml` ("Tests") → `./gradlew testReleaseUnitTest`.
+
+Both compile the published variant, so a `build.gradle.kts` change to the `es` build type is validated on
+every PR. The tag-signed upstream release steps were dropped with the old combined workflow: they were gated
+on `aniyomiorg/aniyomi` and could never run here — this fork publishes through `anime_only_release.yml`.
 
 ```sh
 ./gradlew spotlessCheck        # ktlint 1.7.0 via Spotless; spotlessApply to fix
 ./gradlew assembleDebug        # fast local build
+./gradlew assembleEs -Pdisable-code-shrink  # the published variant, without R8 (faster)
 ./gradlew testReleaseUnitTest  # unit tests (what CI runs)
 ./gradlew :domain:testReleaseUnitTest --tests "tachiyomi.domain.SomeTest"  # single test/module
 ./gradlew assembleRelease -Penable-updater          # release parity w/ CI updater builds
@@ -40,15 +50,27 @@ CI order (`.github/workflows/build_push.yml`, "CI"): `spotlessCheck` → `assemb
   `disable-code-shrink`, `include-dependency-info` (`buildSrc/src/main/kotlin/mihon/buildlogic/BuildConfig.kt`).
 - Build types: `debug`, `release`, `preview` (release-like, debug-signed, `.debug` appId suffix), `es` (the
   published build: own app id `com.ruuuberth.aniyomi.es`, signed with the project's key), `benchmark`.
-- Unit tests are few: `app/src/test` (migration), `domain/src/test`, `core/common/src/test` (JUnit Platform +
-  kotest/mockk, `useJUnitPlatform()`).
-- **This workspace (Termux) has no Android SDK**, so `./gradlew` cannot run here: push to `anime-only` and let
-  GitHub Actions verify. Fast loop: `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`,
-  ~10 min) then `CI` (spotless + release + tests, ~12 min). Inspect with
-  `gh run list --branch anime-only` / `gh run view <id> --log-failed`.
-- Format can be checked locally without Gradle: download `ktlint-cli` 1.7.0 and run
-  `java -jar ktlint.jar --relative <files>` from the repo root (it reads `.editorconfig`).
-  `app/src/main/java/eu/kanade/presentation/util/ExceptionFormatter.kt` reports one pre-existing
+- Unit tests are few: `app/src/test` (migration + HLS downloader), `domain/src/test`, `core/common/src/test`
+  (JUnit Platform + kotest/mockk, `useJUnitPlatform()`). `mockwebserver` is in the shared `test` version-catalog
+  bundle, used by `app/src/test/.../HlsDownloaderTest.kt`.
+- `MigratorTest` used to fail at random: `DefaultMigrationStrategy` notified `migrationCompletedListener`
+  from a fire-and-forget coroutine on `Dispatchers.IO`, so awaiting the returned `Deferred` did not guarantee
+  the listener had run. It is now awaited as part of the result — keep it that way; a random red test there
+  means somebody reintroduced the race, not a test to retry or silence.
+- Maven Central (`repo.maven.apache.org`) answers HTTP 429 to shared CI egress IPs. Two mitigations, keep both:
+  every repository block (`settings.gradle.kts` pluginManagement + dependencyResolutionManagement,
+  `buildSrc/build.gradle.kts`) lists the Google mirror `https://maven-central.storage-download.googleapis.com/maven2/`
+  **before** `mavenCentral()`, and each CI workflow caches `~/.gradle/caches/modules-2` with `actions/cache`
+  keyed on `gradle/*.versions.toml` (plus a prefix restore key), excluded from setup-gradle's own cache via
+  `gradle-home-cache-excludes` — the default setup-gradle key hashes build scripts, so it misses on every build
+  file edit. A 429 despite both is transient → `gh run rerun <id> --failed`.
+- **Lint, compilation and tests run in GitHub Actions or Codespaces, never locally.** This workspace (Termux) has
+  no Android SDK, so `./gradlew` cannot run here: push and let CI verify. `Format`, `Build` and `Tests` run in
+  parallel; `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the quick
+  push-to-`anime-only` loop. Inspect with `gh pr checks <n>` / `gh run view <id> --log-failed`.
+- Local checks are limited to cheap syntax validation: `git diff --check`, parsing `*.toml`, and
+  `xmllint`/Python XML parsing of `AndroidManifest.xml`. Do not claim a build or test passed from these.
+- `app/src/main/java/eu/kanade/presentation/util/ExceptionFormatter.kt` has one pre-existing
   `context-receiver-list-wrapping` violation that upstream CI tolerates — leave it alone.
 
 ## Architecture
@@ -67,15 +89,17 @@ wiring). Extension API lives in `source-api`; `presentation-core`/`presentation-
   (`MR.strings.*`); anime-only strings → module `:i18n-aniyomi` (`AYMR.strings.*`, import
   `tachiyomi.i18n.aniyomi.AYMR`). All other locales are Weblate-managed — never hand-edit. Legacy manga-named
   `MR.strings.*` keys still exist (e.g. `remove_manga`, `manga_download`, `manga_cover`) and are intentionally
-  reused for anime UI — never rename or delete them.
+  reused for anime UI — never rename or delete them. The launcher name (`app_name`) is in
+  `i18n/src/commonMain/moko-resources/base/strings.xml` (currently "Aniyomi [ES]").
 - **Databases (SQLDelight)**: one database in `:data` — anime `AnimeDatabase` (package `tachiyomi.mi.data`,
   schema in `data/src/main/sqldelightanime/`, migrations in `data/src/main/sqldelightanime/migrations/*.sqm`,
   latest `138.sqm`). The manga `Database` (`data/src/main/sqldelight/`) is deleted; schema changes need a new
   numbered `.sqm`.
 - **Native player libs** (mpv, ffmpeg-kit, TorrServer) are prebuilt JitPack artifacts from separate repos
   (e.g. `aniyomiorg/aniyomi-mpv-lib`) — not buildable from here.
-- **Extensions** are runtime-loaded APKs from separate repos. Compatibility is gated by `SUPPORTED_LIB_VERSIONS`
-  in `app/.../extension/anime/util/AnimeExtensionLoader.kt`.
+- **Extensions** are runtime-loaded APKs from separate repos: this fork's catalogue is
+  `ruuuberth/anime-extensions`, published to `ruuuberth/anime-repo` (lib 16). Compatibility is gated by
+  `SUPPORTED_LIB_VERSIONS` in `app/.../extension/anime/util/AnimeExtensionLoader.kt`.
 
 ## Conventions
 
@@ -101,9 +125,9 @@ wiring). Extension API lives in `source-api`; `presentation-core`/`presentation-
 
 ## Release process
 
-- Bump `versionCode`/`versionName` in `app/build.gradle.kts` and add the `CHANGELOG.md` section, then tag
-  `v<version>`; `.github/workflows/anime_only_release.yml` ("Anime-only release") builds the APKs, writes
-  `checksums.txt`, and publishes the GitHub release with the changelog section of the tag.
+- Bump `versionCode`/`versionName` in `app/build.gradle.kts` and add the `CHANGELOG.md` section first;
+  `.github/workflows/anime_only_release.yml` ("Anime-only release") builds the APKs, writes `checksums.txt`, and
+  publishes the GitHub release with the changelog section of the version being released.
 - The `release` build type produces **unsigned** APKs (the signing key lives in upstream secrets), so the
   published artifacts come from the `es` build type instead: `applicationId` `com.ruuuberth.aniyomi.es`, app name
   **Aniyomi [ES]** → it installs side by side with the regular Aniyomi app. APK names:
@@ -115,8 +139,14 @@ wiring). Extension API lives in `source-api`; `presentation-core`/`presentation-
   `~/.config/aniyomi/credentials.txt`). Losing it means the installed builds can no longer be updated by the
   following ones. Before v0.19.2 every build used the throwaway debug keystore of the CI runner, so each
   release had a different signature and refused to update the previous one.
-- Re-running the release requires re-pushing the tag (`workflow_dispatch` skips the release steps: they are
-  gated on `startsWith(github.ref, 'refs/tags/')`).
+- Tag pushes have been unreliable here; the release workflow also fires on `release/**` branches and
+  `workflow_dispatch`. All publish steps are gated on `refs/tags/` **or** `refs/heads/release/`, and the tag used
+  for the release and the APK names comes from the `release_tag` step — **never** `github.ref_name` (on a branch
+  that is the branch name, e.g. `release/v0.19.3`, and publishes a malformed tag). To publish: push a branch
+  `release/<version>` or run `gh workflow run anime_only_release.yml --ref <ref>`, then check `gh release list`
+  and delete the temporary branch.
+- If a push creates no run and `gh workflow run` answers "Actions has been disabled for this repository",
+  re-enable Actions in the repo's Settings → Actions (the API permissions endpoint is not enough).
 - The in-app updater points at `ruuuberth/aniyomi` (`AppUpdateChecker.kt`), not upstream — keep it that way, and
   keep `GetApplicationRelease.isNewVersion` tolerant of semver tags (it must not throw on non-numeric tags).
 

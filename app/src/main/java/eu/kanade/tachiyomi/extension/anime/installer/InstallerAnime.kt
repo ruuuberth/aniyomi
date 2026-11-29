@@ -45,6 +45,10 @@ abstract class InstallerAnime(private val service: Service) {
      * @param uri Uri of APK to install
      */
     fun addToQueue(downloadId: Long, uri: Uri) {
+        val alreadyQueued = waitingInstall.get()?.downloadId == downloadId ||
+            queue.any { it.downloadId == downloadId }
+        if (alreadyQueued) return
+
         queue.add(Entry(downloadId, uri))
         checkQueue()
     }
@@ -115,7 +119,11 @@ abstract class InstallerAnime(private val service: Service) {
         LocalBroadcastManager.getInstance(service).unregisterReceiver(cancelReceiver)
         queue.forEach { extensionManager.updateInstallStep(it.downloadId, InstallStep.Error) }
         queue.clear()
-        waitingInstall.set(null)
+        // The active entry was removed from the queue in checkQueue(), so mark it as failed
+        // too; otherwise the UI stays on "Installing" forever when the service dies.
+        waitingInstall.getAndSet(null)?.let {
+            extensionManager.updateInstallStep(it.downloadId, InstallStep.Error)
+        }
     }
 
     protected fun getActiveEntry(): Entry? = waitingInstall.get()
@@ -127,7 +135,15 @@ abstract class InstallerAnime(private val service: Service) {
      */
     private fun cancelQueue(downloadId: Long) {
         val waitingInstall = this.waitingInstall.get()
-        val toCancel = queue.find { it.downloadId == downloadId } ?: waitingInstall ?: return
+        // Only cancel an active entry when it belongs to the requested download. Falling back
+        // to any waiting install would abort another extension when the requested one is still
+        // downloading and has not reached the queue yet.
+        val toCancel = findInstallToCancel(
+            queue = queue,
+            waitingInstall = waitingInstall,
+            downloadId = downloadId,
+            entryId = Entry::downloadId,
+        ) ?: return
         if (cancelEntry(toCancel)) {
             queue.remove(toCancel)
             if (waitingInstall == toCancel) {
@@ -167,4 +183,17 @@ abstract class InstallerAnime(private val service: Service) {
             LocalBroadcastManager.getInstance(context).sendBroadcast(intent)
         }
     }
+}
+
+/**
+ * Finds the queued or active entry for [downloadId], never a different active download.
+ */
+internal fun <T> findInstallToCancel(
+    queue: List<T>,
+    waitingInstall: T?,
+    downloadId: Long,
+    entryId: (T) -> Long,
+): T? {
+    return queue.find { entryId(it) == downloadId }
+        ?: waitingInstall?.takeIf { entryId(it) == downloadId }
 }

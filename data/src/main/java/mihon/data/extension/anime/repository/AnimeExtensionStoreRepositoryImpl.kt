@@ -1,6 +1,7 @@
 package mihon.data.extension.anime.repository
 
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
+import eu.kanade.tachiyomi.extension.anime.model.selectLatestAnimeExtensions
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
@@ -39,7 +40,7 @@ class AnimeExtensionStoreRepositoryImpl(
         try {
             handler.awaitList { extension_storeQueries.getAll() }.forEach { store ->
                 service.fetch(store.index_url)
-                    .mapCatching { upsert(it) }
+                    .mapCatching { upsert(it, previousIndexUrl = store.index_url) }
                     .onFailure {
                         logcat(LogPriority.ERROR, it) {
                             "Failed to refresh extension store '${store.name} (${store.index_url})'"
@@ -51,8 +52,13 @@ class AnimeExtensionStoreRepositoryImpl(
         }
     }
 
-    private suspend fun upsert(store: AnimeExtensionStore) {
-        handler.await {
+    private suspend fun upsert(store: AnimeExtensionStore, previousIndexUrl: String? = null) {
+        handler.await(inTransaction = true) {
+            if (previousIndexUrl != null && previousIndexUrl != store.indexUrl) {
+                // A legacy repo.json can redirect to index.pb. Replace its row in the same
+                // transaction so the store is not kept twice under both URLs.
+                extension_storeQueries.delete(previousIndexUrl)
+            }
             extension_storeQueries.upsert(
                 indexUrl = store.indexUrl,
                 name = store.name,
@@ -67,23 +73,22 @@ class AnimeExtensionStoreRepositoryImpl(
     }
 
     override suspend fun fetchExtensions(): List<AnimeExtension.Available> {
-        return try {
-            supervisorScope {
-                handler.awaitList { extension_storeQueries.getAll(::extensionStoreMapper) }.map { store ->
-                    async {
-                        service.getExtensions(store).onFailure {
-                            this@AnimeExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
-                                "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
-                            }
+        return supervisorScope {
+            handler.awaitList { extension_storeQueries.getAll(::extensionStoreMapper) }.map { store ->
+                async {
+                    service.getExtensions(store).onFailure {
+                        this@AnimeExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
+                            "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
                         }
                     }
                 }
-                    .awaitAll()
-                    .flatMap { it.getOrDefault(emptyList()) }
             }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            emptyList()
+                .awaitAll()
+                // A failed store must abort the refresh instead of being treated as an empty
+                // catalogue, otherwise the manager clears the valid state it already had.
+                .flatMap { it.getOrThrow() }
+                // Detection and installation must both consume the same version of a package.
+                .selectLatestAnimeExtensions()
         }
     }
 

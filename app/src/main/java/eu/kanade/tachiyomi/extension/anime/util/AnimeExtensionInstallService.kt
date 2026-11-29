@@ -63,6 +63,12 @@ class AnimeExtensionInstallService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int) {
+        // dataSync foreground services can time out on newer Android versions. Stop cleanly
+        // so InstallerAnime.onDestroy() can report the active entry as failed.
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
         installer?.onDestroy()
         installer = null
