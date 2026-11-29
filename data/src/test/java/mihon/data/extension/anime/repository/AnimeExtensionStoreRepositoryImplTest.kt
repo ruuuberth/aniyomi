@@ -10,7 +10,6 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.mockk
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import mihon.data.extension.anime.service.AnimeExtensionStoreService
@@ -20,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 import tachiyomi.mi.data.AnimeDatabase
+import java.io.IOException
 
 class AnimeExtensionStoreRepositoryImplTest {
 
