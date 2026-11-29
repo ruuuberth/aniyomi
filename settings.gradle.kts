@@ -8,6 +8,9 @@ pluginManagement {
         }
     }
     repositories {
+        // Mirror of Maven Central: repo.maven.apache.org answers HTTP 429 to shared CI egress
+        // IPs, and the plugin portal proxies those requests, so resolve Central artifacts here first.
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
         gradlePluginPortal()
         google()
         mavenCentral()
@@ -32,6 +35,8 @@ dependencyResolutionManagement {
     }
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Maven Central mirror, see pluginManagement above.
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         google()
         maven(url = "https://www.jitpack.io")

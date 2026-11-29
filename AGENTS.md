@@ -53,8 +53,12 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
 - Unit tests are few: `app/src/test` (migration + HLS downloader), `domain/src/test`, `core/common/src/test`
   (JUnit Platform + kotest/mockk, `useJUnitPlatform()`). `mockwebserver` is in the shared `test` version-catalog
   bundle, used by `app/src/test/.../HlsDownloaderTest.kt`.
-- `testReleaseUnitTest` is occasionally flaky (`MigratorTest.initialVersion`) and Maven Central sometimes answers
-  429 when resolving `mockwebserver`: rerun with `gh run rerun <id> --failed` before digging into the code.
+- `testReleaseUnitTest` is occasionally flaky (`MigratorTest.initialVersion`): rerun with
+  `gh run rerun <id> --failed` before digging into the code.
+- Maven Central (`repo.maven.apache.org`) answers HTTP 429 to shared CI egress IPs, so every repository block
+  (`settings.gradle.kts` pluginManagement + dependencyResolutionManagement, `buildSrc/build.gradle.kts`) lists
+  the Google mirror `https://maven-central.storage-download.googleapis.com/maven2/` **before** `mavenCentral()`.
+  Keep it first when adding repositories; a 429 after that is transient → `gh run rerun <id> --failed`.
 - **Lint, compilation and tests run in GitHub Actions or Codespaces, never locally.** This workspace (Termux) has
   no Android SDK, so `./gradlew` cannot run here: push and let CI verify. `Format`, `Build` and `Tests` run in
   parallel (~5 min each); `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the quick

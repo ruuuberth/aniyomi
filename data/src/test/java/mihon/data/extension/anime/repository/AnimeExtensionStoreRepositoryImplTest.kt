@@ -4,6 +4,9 @@ import androidx.paging.PagingSource
 import app.cash.sqldelight.ExecutableQuery
 import app.cash.sqldelight.Query
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dataanime.Animehistory
+import dataanime.Animes
+import dataanime.Episodes
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
@@ -17,6 +20,11 @@ import mihon.domain.extension.anime.model.AnimeExtensionStore
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tachiyomi.data.AnimeUpdateStrategyColumnAdapter
+import tachiyomi.data.DateColumnAdapter
+import tachiyomi.data.FetchTypeColumnAdapter
+import tachiyomi.data.MemoColumnAdapter
+import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 import tachiyomi.mi.data.AnimeDatabase
 import java.io.IOException
@@ -33,7 +41,21 @@ class AnimeExtensionStoreRepositoryImplTest {
     fun setUp() {
         driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         AnimeDatabase.Schema.create(driver)
-        database = AnimeDatabase(driver)
+        database = AnimeDatabase(
+            driver = driver,
+            animehistoryAdapter = Animehistory.Adapter(
+                last_seenAdapter = DateColumnAdapter,
+            ),
+            animesAdapter = Animes.Adapter(
+                genreAdapter = StringListColumnAdapter,
+                update_strategyAdapter = AnimeUpdateStrategyColumnAdapter,
+                fetch_typeAdapter = FetchTypeColumnAdapter,
+                memoAdapter = MemoColumnAdapter,
+            ),
+            episodesAdapter = Episodes.Adapter(
+                memoAdapter = MemoColumnAdapter,
+            ),
+        )
         handler = TestAnimeDatabaseHandler(database)
         service = mockk()
         repository = AnimeExtensionStoreRepositoryImpl(service, handler)
