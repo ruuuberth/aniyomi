@@ -55,13 +55,16 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
   bundle, used by `app/src/test/.../HlsDownloaderTest.kt`.
 - `testReleaseUnitTest` is occasionally flaky (`MigratorTest.initialVersion`): rerun with
   `gh run rerun <id> --failed` before digging into the code.
-- Maven Central (`repo.maven.apache.org`) answers HTTP 429 to shared CI egress IPs, so every repository block
-  (`settings.gradle.kts` pluginManagement + dependencyResolutionManagement, `buildSrc/build.gradle.kts`) lists
-  the Google mirror `https://maven-central.storage-download.googleapis.com/maven2/` **before** `mavenCentral()`.
-  Keep it first when adding repositories; a 429 after that is transient → `gh run rerun <id> --failed`.
+- Maven Central (`repo.maven.apache.org`) answers HTTP 429 to shared CI egress IPs. Two mitigations, keep both:
+  every repository block (`settings.gradle.kts` pluginManagement + dependencyResolutionManagement,
+  `buildSrc/build.gradle.kts`) lists the Google mirror `https://maven-central.storage-download.googleapis.com/maven2/`
+  **before** `mavenCentral()`, and each CI workflow caches `~/.gradle/caches/modules-2` with `actions/cache`
+  keyed on `gradle/*.versions.toml` (plus a prefix restore key), excluded from setup-gradle's own cache via
+  `gradle-home-cache-excludes` — the default setup-gradle key hashes build scripts, so it misses on every build
+  file edit. A 429 despite both is transient → `gh run rerun <id> --failed`.
 - **Lint, compilation and tests run in GitHub Actions or Codespaces, never locally.** This workspace (Termux) has
   no Android SDK, so `./gradlew` cannot run here: push and let CI verify. `Format`, `Build` and `Tests` run in
-  parallel (~5 min each); `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the quick
+  parallel; `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the quick
   push-to-`anime-only` loop. Inspect with `gh pr checks <n>` / `gh run view <id> --log-failed`.
 - Local checks are limited to cheap syntax validation: `git diff --check`, parsing `*.toml`, and
   `xmllint`/Python XML parsing of `AndroidManifest.xml`. Do not claim a build or test passed from these.
