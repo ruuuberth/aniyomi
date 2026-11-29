@@ -28,5 +28,5 @@ private fun AnimeExtension.Available.isNewerThan(other: AnimeExtension.Available
         return libVersion > other.libVersion
     }
     // If both stores serve the same version, prefer the canonical (non-legacy) store.
-    return store.isLegacy && !other.store.isLegacy
+    return !store.isLegacy && other.store.isLegacy
 }
