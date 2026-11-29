@@ -19,8 +19,8 @@ android {
     defaultConfig {
         applicationId = "com.ruuuberth.aniyomi.es"
 
-        versionCode = 136
-        versionName = "0.19.3"
+        versionCode = 137
+        versionName = "0.19.4"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")

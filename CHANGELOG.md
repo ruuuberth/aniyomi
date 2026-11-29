@@ -10,6 +10,29 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.19.4] - 2026-11-29
+
+### Fixed
+
+- Extension updates: detection, installed status and APK download now select the same version of a
+  package, preferring the canonical store when two repositories serve the same version.
+- Legacy `repo.json` repositories are replaced by their canonical `index.pb` entry in a single
+  transaction, so the same catalogue is no longer kept twice.
+- A failed index refresh keeps the last valid catalogue and update counters instead of emptying them.
+- Extension installs: the install service no longer expires while waiting for confirmation, a rejected
+  foreground-service start is retried when the app returns to the foreground, and downloads that
+  completed while the process was dead are recovered instead of being left orphaned.
+- Cancelling a download finishes its install flow and only affects the requested download, never
+  another extension's installation; retrying an update can no longer delete the newer download.
+- Shared download state is synchronized, so "update all" no longer corrupts it.
+- App migrations now persist the new version code before startup continues.
+
+### Other
+
+- Production branch is `main` again; the `anime-only` integration branch was merged and retired.
+- CI is split into independent Format, Build and Tests workflows, with dependency artifacts cached
+  between runs and Maven Central resolved through its Google mirror.
+
 ## [v0.19.3] - 2026-11-16
 
 ### Added

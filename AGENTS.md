@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Aniyomi **anime-only fork** (branch `anime-only`, remote `ruuuberth/aniyomi`). Android anime client with an
+Aniyomi **anime-only fork** (production branch `main`, remote `ruuuberth/aniyomi`). Android anime client with an
 mpv player. Kotlin, Jetpack Compose, Voyager navigation. Fork lineage: Mihon ← Tachiyomi. Multi-module Gradle,
 JDK 17 (auto-provisioned via `gradle/gradle-daemon-jvm.properties` + foojay), compileSdk/targetSdk 36, minSdk 26.
 
@@ -23,7 +23,7 @@ fork. This file plus the code is the source of truth.
 
 ## Commands
 
-Verification is split into three independent workflows, each running on PRs and on pushes to `anime-only`
+Verification is split into three independent workflows, each running on PRs and on pushes to `main`
 (also `workflow_dispatch`), so a format failure no longer hides compile or test results:
 
 - `.github/workflows/format.yml` ("Format") → `./gradlew spotlessCheck`.
@@ -67,7 +67,7 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
 - **Lint, compilation and tests run in GitHub Actions or Codespaces, never locally.** This workspace (Termux) has
   no Android SDK, so `./gradlew` cannot run here: push and let CI verify. `Format`, `Build` and `Tests` run in
   parallel; `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the quick
-  push-to-`anime-only` loop. Inspect with `gh pr checks <n>` / `gh run view <id> --log-failed`.
+  push-to-`main` loop. Inspect with `gh pr checks <n>` / `gh run view <id> --log-failed`.
 - Local checks are limited to cheap syntax validation: `git diff --check`, parsing `*.toml`, and
   `xmllint`/Python XML parsing of `AndroidManifest.xml`. Do not claim a build or test passed from these.
 - `app/src/main/java/eu/kanade/presentation/util/ExceptionFormatter.kt` has one pre-existing

@@ -3,7 +3,7 @@ name: Anime-only fast compile
 on:
   push:
     branches:
-      - anime-only
+      - main
   workflow_dispatch:
 
 concurrency:
