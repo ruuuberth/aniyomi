@@ -23,10 +23,17 @@ fork. This file plus the code is the source of truth.
 
 ## Commands
 
-CI order (`.github/workflows/build_push.yml`, "CI"): `spotlessCheck` → `assembleRelease -Penable-updater` →
-`assembleEs -Pdisable-code-shrink -Penable-updater` → `testReleaseUnitTest`. The PR workflow
-(`build_pull_request.yml`) is the same minus the updater flag. Both compile the published variant, so a
-`build.gradle.kts` change to the `es` build type is validated on every PR.
+Verification is split into three independent workflows, each running on PRs and on pushes to `anime-only`
+(also `workflow_dispatch`), so a format failure no longer hides compile or test results:
+
+- `.github/workflows/format.yml` ("Format") → `./gradlew spotlessCheck`.
+- `.github/workflows/build.yml` ("Build") → `./gradlew assembleRelease` + `assembleEs -Pdisable-code-shrink`
+  (both with `-Penable-updater` on branch pushes, without it on PRs), uploads the unsigned APK and mapping.
+- `.github/workflows/test.yml` ("Tests") → `./gradlew testReleaseUnitTest`.
+
+Both compile the published variant, so a `build.gradle.kts` change to the `es` build type is validated on
+every PR. The tag-signed upstream release steps were dropped with the old combined workflow: they were gated
+on `aniyomiorg/aniyomi` and could never run here — this fork publishes through `anime_only_release.yml`.
 
 ```sh
 ./gradlew spotlessCheck        # ktlint 1.7.0 via Spotless; spotlessApply to fix
@@ -49,9 +56,9 @@ CI order (`.github/workflows/build_push.yml`, "CI"): `spotlessCheck` → `assemb
 - `testReleaseUnitTest` is occasionally flaky (`MigratorTest.initialVersion`) and Maven Central sometimes answers
   429 when resolving `mockwebserver`: rerun with `gh run rerun <id> --failed` before digging into the code.
 - **Lint, compilation and tests run in GitHub Actions or Codespaces, never locally.** This workspace (Termux) has
-  no Android SDK, so `./gradlew` cannot run here: push and let CI verify. Fast loop: `Anime-only fast compile`
-  (`:app:compileReleaseKotlin` + `assembleDebug`, ~10 min) then `CI` (spotless + release + tests, ~12 min).
-  Inspect with `gh run list --branch <branch>` / `gh run view <id> --log-failed`.
+  no Android SDK, so `./gradlew` cannot run here: push and let CI verify. `Format`, `Build` and `Tests` run in
+  parallel (~5 min each); `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the quick
+  push-to-`anime-only` loop. Inspect with `gh pr checks <n>` / `gh run view <id> --log-failed`.
 - Local checks are limited to cheap syntax validation: `git diff --check`, parsing `*.toml`, and
   `xmllint`/Python XML parsing of `AndroidManifest.xml`. Do not claim a build or test passed from these.
 - `app/src/main/java/eu/kanade/presentation/util/ExceptionFormatter.kt` has one pre-existing
