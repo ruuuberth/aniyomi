@@ -77,6 +77,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.player.service.HttpServerService
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.data.updater.RELEASE_URL
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.api.AnimeExtensionApi
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
@@ -129,6 +130,8 @@ class MainActivity : BaseActivity() {
     private val animeDownloadCache: AnimeDownloadCache by injectLazy()
 
     private val getAnimeIncognitoState: GetAnimeIncognitoState by injectLazy()
+
+    private val animeExtensionManager: AnimeExtensionManager by injectLazy()
 
     // To be checked by splash screen. If true then splash screen will be removed.
     var ready = false
@@ -307,6 +310,17 @@ class MainActivity : BaseActivity() {
 
                 ExternalIntents.externalIntents.onActivityResult(result.data)
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        // A download can finish while the process is dead, so its completion broadcast is
+        // never delivered. Retry it now that the activity is visible and a foreground service
+        // is allowed to start.
+        lifecycleScope.launch {
+            animeExtensionManager.recoverDownloads()
         }
     }
 

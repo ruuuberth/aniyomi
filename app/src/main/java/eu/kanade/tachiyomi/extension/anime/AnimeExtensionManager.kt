@@ -150,7 +150,9 @@ class AnimeExtensionManager(
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             withUIContext { context.toast(MR.strings.extension_api_error) }
-            emptyList()
+            // Keep the last valid catalogue and update counters instead of replacing them
+            // with an empty result caused by a transient network or parsing failure.
+            return
         }
 
         enableAdditionalSubLanguages(extensions)
@@ -258,6 +260,15 @@ class AnimeExtensionManager(
 
     fun cancelInstallUpdateExtension(extension: AnimeExtension) {
         installer.cancelInstall(extension.pkgName)
+    }
+
+    /**
+     * Retries downloads that completed while the process was not alive to receive their
+     * completion broadcast. Called once the main activity is visible, where Android allows
+     * starting the installation foreground service.
+     */
+    suspend fun recoverDownloads() {
+        withIOContext { installer.recoverDownloads() }
     }
 
     /**
