@@ -29,6 +29,7 @@ jobs:
   test:
     name: Unit tests
     runs-on: 'ubuntu-24.04'
+    timeout-minutes: 20
 
     steps:
       - name: Clone repo
@@ -55,4 +56,9 @@ jobs:
             gradle-modules-${{ runner.os }}-
 
       - name: Run unit tests
-        run: ./gradlew testReleaseUnitTest
+        run: >-
+          ./gradlew --continue
+          :app:testReleaseUnitTest
+          :domain:testReleaseUnitTest
+          :data:testReleaseUnitTest
+          :core:common:testReleaseUnitTest
