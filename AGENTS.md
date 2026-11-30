@@ -43,7 +43,9 @@ Verification is split into three independent workflows, each running on PRs and 
 - `.github/workflows/format.yml` ("Format") → `./gradlew spotlessCheck`.
 - `.github/workflows/build.yml` ("Build") → `./gradlew assembleRelease` + `assembleEs -Pdisable-code-shrink`
   (both with `-Penable-updater` on branch pushes, without it on PRs), uploads the unsigned APK and mapping.
-- `.github/workflows/test.yml` ("Tests") → `./gradlew testReleaseUnitTest`.
+- `.github/workflows/test.yml` ("Tests") → `./gradlew --continue :app:testReleaseUnitTest
+  :domain:testReleaseUnitTest :data:testReleaseUnitTest :core:common:testReleaseUnitTest`, with a 20-minute job
+  timeout.
 
 Both compile the published variant, so a `build.gradle.kts` change to the `es` build type is validated on
 every PR. The tag-signed upstream release steps were dropped with the old combined workflow: they were gated
@@ -53,7 +55,8 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
 ./gradlew spotlessCheck        # ktlint 1.7.0 via Spotless; spotlessApply to fix
 ./gradlew assembleDebug        # fast local build
 ./gradlew assembleEs -Pdisable-code-shrink  # the published variant, without R8 (faster)
-./gradlew testReleaseUnitTest  # unit tests (what CI runs)
+./gradlew --continue :app:testReleaseUnitTest :domain:testReleaseUnitTest \
+  :data:testReleaseUnitTest :core:common:testReleaseUnitTest  # unit tests (what CI runs)
 ./gradlew :domain:testReleaseUnitTest --tests "eu.kanade.tachiyomi.extension.anime.model.SelectLatestAnimeExtensionsTest"
 ./gradlew assembleRelease -Penable-updater          # release parity w/ CI updater builds
 ./gradlew assembleRelease -Pdisable-code-shrink     # release without R8 (much faster)
@@ -64,10 +67,12 @@ on `aniyomiorg/aniyomi` and could never run here — this fork publishes through
   `disable-code-shrink`, `include-dependency-info` (`buildSrc/src/main/kotlin/mihon/buildlogic/BuildConfig.kt`).
 - Build types: `debug`, `release`, `preview` (release-like, debug-signed, `.debug` appId suffix), `es` (the
   published build: own app id `com.ruuuberth.aniyomi.es`, signed with the project's key), `benchmark`.
-- Unit tests live in `app/src/test` (migration + HLS downloader + installer cancellation), `domain/src/test`,
-  `data/src/test` (extension store) and `core/common/src/test` (JUnit Platform + kotest/mockk,
+- Unit tests live in `app/src/test` (migration + HLS downloader + installer cancellation/session cleanup),
+  `domain/src/test`, `data/src/test` (extension store) and `core/common/src/test` (JUnit Platform + kotest/mockk,
   `useJUnitPlatform()` from `buildSrc/.../ProjectExtensions.kt`). `mockwebserver` is in the shared `test`
   version-catalog bundle, used by `app/src/test/.../HlsDownloaderTest.kt`.
+- CI lists those four test modules explicitly. If another module gains `src/test`, add its `testReleaseUnitTest`
+  task to `.github/workflows/test.yml` in the same change so it cannot be skipped silently.
 - Maven Central (`repo.maven.apache.org`) answers HTTP 429 to shared CI egress IPs. Two mitigations, keep both:
   every repository block (`settings.gradle.kts` pluginManagement + dependencyResolutionManagement,
   `buildSrc/build.gradle.kts`) lists the Google mirror `https://maven-central.storage-download.googleapis.com/maven2/`
