@@ -12,12 +12,16 @@ internal class ActivePackageInstallerSession<T>(
         value = entry to sessionId
     }
 
-    fun complete() = Unit
+    fun complete() {
+        value = null
+    }
 
     fun abandon() {
         val session = value ?: return
         try {
             abandonSession(session.second)
+        } catch (e: SecurityException) {
+            onCleanupError(e)
         } finally {
             value = null
         }
