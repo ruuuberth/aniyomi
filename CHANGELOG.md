@@ -10,6 +10,14 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.19.5] - 2026-11-30
+
+### Fixed
+
+- Stopping the extension install service no longer crashes the app when Android has already completed or
+  revoked access to its `PackageInstaller` session. Terminal results clear the active session, and cleanup is
+  now idempotent across installation results, cancellation, errors and service destruction.
+
 ## [v0.19.4] - 2026-11-29
 
 ### Fixed
