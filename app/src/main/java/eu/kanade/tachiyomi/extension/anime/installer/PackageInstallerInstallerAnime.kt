@@ -27,6 +27,7 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
                     val userAction = intent.getParcelableExtraCompat<Intent>(Intent.EXTRA_INTENT)
                     if (userAction == null) {
                         logcat(LogPriority.ERROR) { "Fatal error for $intent" }
+                        activeSession.abandon()
                         continueQueue(InstallStep.Error)
                         return
                     }
@@ -34,22 +35,34 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
                     service.startActivity(userAction)
                 }
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    activeSession.abandon()
                     continueQueue(InstallStep.Idle)
                 }
-                PackageInstaller.STATUS_SUCCESS -> continueQueue(InstallStep.Installed)
-                else -> continueQueue(InstallStep.Error)
+                PackageInstaller.STATUS_SUCCESS -> {
+                    activeSession.complete()
+                    continueQueue(InstallStep.Installed)
+                }
+                else -> {
+                    activeSession.abandon()
+                    continueQueue(InstallStep.Error)
+                }
             }
         }
     }
 
-    private var activeSession: Pair<Entry, Int>? = null
+    private val activeSession = ActivePackageInstallerSession<Entry>(
+        abandonSession = packageInstaller::abandonSession,
+        onCleanupError = { error ->
+            logcat(LogPriority.WARN, error) { "Could not abandon the extension install session" }
+        },
+    )
 
     // Always ready
     override var ready = true
 
     override fun processEntry(entry: Entry) {
         super.processEntry(entry)
-        activeSession = null
+        activeSession.complete()
         try {
             val installParams = PackageInstaller.SessionParams(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL,
@@ -59,12 +72,13 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
                     PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED,
                 )
             }
-            activeSession = entry to packageInstaller.createSession(installParams)
+            val sessionId = packageInstaller.createSession(installParams)
+            activeSession.start(entry, sessionId)
             val fileSize = service.getUriSize(entry.uri) ?: throw IllegalStateException()
             installParams.setSize(fileSize)
 
             val inputStream = service.contentResolver.openInputStream(entry.uri) ?: throw IllegalStateException()
-            val session = packageInstaller.openSession(activeSession!!.second)
+            val session = packageInstaller.openSession(sessionId)
             val outputStream = session.openWrite(entry.downloadId.toString(), 0, fileSize)
             session.use {
                 arrayOf(inputStream, outputStream).use {
@@ -74,7 +88,7 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
 
                 val intentSender = PendingIntent.getBroadcast(
                     service,
-                    activeSession!!.second,
+                    sessionId,
                     Intent(INSTALL_ACTION).setPackage(service.packageName),
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
                 ).intentSender
@@ -82,18 +96,15 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
             }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
-            activeSession?.let { (_, sessionId) ->
-                packageInstaller.abandonSession(sessionId)
-            }
+            activeSession.abandon()
             continueQueue(InstallStep.Error)
         }
     }
 
     override fun cancelEntry(entry: Entry): Boolean {
-        activeSession?.let { (activeEntry, sessionId) ->
+        activeSession.value?.let { (activeEntry, _) ->
             if (activeEntry == entry) {
-                packageInstaller.abandonSession(sessionId)
-                activeSession = null
+                activeSession.abandon()
                 // Abandoning the session means PackageInstaller will not send a result for it.
                 // Remove the entry from the queue now instead of leaving the service waiting.
                 return true
@@ -103,10 +114,7 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
     }
 
     override fun onDestroy() {
-        activeSession?.let { (_, sessionId) ->
-            packageInstaller.abandonSession(sessionId)
-            activeSession = null
-        }
+        activeSession.abandon()
         service.unregisterReceiver(packageActionReceiver)
         super.onDestroy()
     }
