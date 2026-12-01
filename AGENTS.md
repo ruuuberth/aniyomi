@@ -9,6 +9,11 @@ JDK 17 (auto-provisioned via `gradle/gradle-daemon-jvm.properties` + foojay), co
 `README.md` is still upstream's and advertises the manga reader and manga trackers — it is not a spec of this
 fork. This file plus the code is the source of truth.
 
+## Editing this file (hard rule)
+
+- **Never rewrite or overwrite `AGENTS.md` entirely** using whole-file replacement tools (such as `Write` / `write_file`).
+- **Always make targeted modifications using surgical editing tools (`Edit`)**. Rewriting the whole file risks losing existing rules, domain context, and hard constraints recorded across past work.
+
 ## Git identity (hard rule)
 
 - Commit as the GitHub account the CLI is authenticated as: `ruuuberth <77597261+ruuuberth@users.noreply.github.com>`.
