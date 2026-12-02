@@ -9,6 +9,7 @@ import eu.kanade.domain.extension.anime.interactor.EnsureDefaultAnimeExtensionSt
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionSources
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType
+import eu.kanade.domain.extension.anime.interactor.RefreshAnimeExtensionStores
 import eu.kanade.domain.extension.anime.interactor.TrustAnimeExtension
 import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.domain.items.episode.interactor.SyncEpisodesWithSource
@@ -209,6 +210,7 @@ class DomainModule : InjektModule {
         addFactory { ToggleAnimeSource(get()) }
         addFactory { ToggleAnimeSourcePin(get()) }
         addFactory { EnsureDefaultAnimeExtensionStore(get(), get()) }
+        addFactory { RefreshAnimeExtensionStores(get(), get()) }
         addFactory { TrustAnimeExtension(get(), get()) }
 
         addSingletonFactory { AnimeExtensionStoreService(get(), get(), get()) }
