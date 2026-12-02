@@ -5,6 +5,7 @@ import eu.kanade.domain.entries.anime.interactor.SetAnimeViewerFlags
 import eu.kanade.domain.entries.anime.interactor.SyncRelatedAnimeWithSource
 import eu.kanade.domain.entries.anime.interactor.SyncSeasonsWithSource
 import eu.kanade.domain.entries.anime.interactor.UpdateAnime
+import eu.kanade.domain.extension.anime.interactor.EnsureDefaultAnimeExtensionStore
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionSources
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType
@@ -20,6 +21,7 @@ import eu.kanade.domain.source.anime.interactor.ToggleAnimeSource
 import eu.kanade.domain.source.anime.interactor.ToggleAnimeSourcePin
 import eu.kanade.domain.source.interactor.SetMigrateSorting
 import eu.kanade.domain.source.interactor.ToggleLanguage
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
 import eu.kanade.domain.track.anime.interactor.RefreshAnimeTracks
 import eu.kanade.domain.track.anime.interactor.SyncEpisodeProgressWithTrack
@@ -206,6 +208,7 @@ class DomainModule : InjektModule {
         addFactory { ToggleLanguage(get()) }
         addFactory { ToggleAnimeSource(get()) }
         addFactory { ToggleAnimeSourcePin(get()) }
+        addFactory { EnsureDefaultAnimeExtensionStore(get(), get()) }
         addFactory { TrustAnimeExtension(get(), get()) }
 
         addSingletonFactory { AnimeExtensionStoreService(get(), get(), get()) }
@@ -213,7 +216,7 @@ class DomainModule : InjektModule {
         addFactory { AddAnimeExtensionStore(get()) }
         addFactory { GetAnimeExtensionStoreCountAsFlow(get()) }
         addFactory { GetAnimeExtensionStores(get()) }
-        addFactory { RemoveAnimeExtensionStore(get()) }
+        addFactory { RemoveAnimeExtensionStore(get(), get<SourcePreferences>().defaultAnimeExtensionStoreRemoved()) }
         addFactory { UpdateAnimeExtensionStores(get()) }
         addFactory { ToggleAnimeIncognito(get()) }
         addFactory { GetAnimeIncognitoState(get(), get(), get()) }

@@ -39,6 +39,11 @@ class SourcePreferences(
 
     fun animeExtensionRepos() = preferenceStore.getStringSet("anime_extension_repos", emptySet())
 
+    fun defaultAnimeExtensionStoreRemoved() = preferenceStore.getBoolean(
+        Preference.appStateKey("default_anime_extension_store_removed"),
+        false,
+    )
+
     fun trustedExtensions() = preferenceStore.getStringSet(
         Preference.appStateKey("trusted_extensions"),
         emptySet(),
