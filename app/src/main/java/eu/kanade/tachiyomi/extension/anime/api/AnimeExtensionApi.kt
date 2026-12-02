@@ -1,12 +1,12 @@
 package eu.kanade.tachiyomi.extension.anime.api
 
 import android.content.Context
+import eu.kanade.domain.extension.anime.interactor.RefreshAnimeExtensionStores
 import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.anime.model.AnimeLoadResult
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
-import mihon.domain.extension.anime.interactor.UpdateAnimeExtensionStores
 import mihon.domain.extension.anime.repository.AnimeExtensionStoreRepository
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -20,7 +20,7 @@ internal class AnimeExtensionApi {
     private val repository: AnimeExtensionStoreRepository by injectLazy()
 
     private val preferenceStore: PreferenceStore by injectLazy()
-    private val updateExtensionStores: UpdateAnimeExtensionStores by injectLazy()
+    private val refreshAnimeExtensionStores: RefreshAnimeExtensionStores by injectLazy()
     private val animeExtensionManager: AnimeExtensionManager by injectLazy()
 
     private val lastExtCheck: Preference<Long> by lazy {
@@ -42,8 +42,9 @@ internal class AnimeExtensionApi {
             return null
         }
 
-        // Update extension repo details
-        updateExtensionStores()
+        // Update extension repo details, making sure the built-in store is registered first
+        // so a network failure during the app start is retried by this flow.
+        refreshAnimeExtensionStores()
 
         val extensions = if (fromAvailableExtensionList) {
             animeExtensionManager.availableExtensionsFlow.value
