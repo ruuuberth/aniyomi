@@ -24,6 +24,7 @@ import coil3.util.DebugLogger
 import dev.mihon.injekt.patchInjekt
 import eu.kanade.domain.DomainModule
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.extension.anime.interactor.EnsureDefaultAnimeExtensionStore
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.tachiyomi.crash.CrashActivity
@@ -57,6 +58,7 @@ import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -150,6 +152,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+
+        // The built-in store must exist on the first start of every installation, including the
+        // ones that run no migration. A failure here is only logged: the app keeps starting with
+        // the repositories it already had and retries on the next start.
+        scope.launchIO {
+            EnsureDefaultAnimeExtensionStore(Injekt.get(), Injekt.get()).invoke()
+                .onFailure {
+                    logcat(LogPriority.ERROR, it) { "Failed to set up the built-in extension repository" }
+                }
+        }
     }
 
     private fun initializeMigrator() {
