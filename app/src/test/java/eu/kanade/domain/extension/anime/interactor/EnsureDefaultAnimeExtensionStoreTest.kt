@@ -52,7 +52,7 @@ class EnsureDefaultAnimeExtensionStoreTest {
     }
 
     @Test
-    fun `registers the built-in store exactly once on a fresh install`() = runTest {
+    fun `registers the built in store exactly once on a fresh install`() = runTest {
         interactor.invoke().isSuccess shouldBe true
 
         repository.insertCalls shouldContainExactly listOf(BUILT_IN_REPO_URL)
@@ -79,7 +79,7 @@ class EnsureDefaultAnimeExtensionStoreTest {
     }
 
     @Test
-    fun `existing repo.json url is not duplicated`() = runTest {
+    fun `existing repo json url is not duplicated`() = runTest {
         repository.seed(store(BUILT_IN_REPO_URL))
 
         interactor.invoke().isSuccess shouldBe true
@@ -109,7 +109,7 @@ class EnsureDefaultAnimeExtensionStoreTest {
     }
 
     @Test
-    fun `user removal of the built-in store is not reverted`() = runTest {
+    fun `user removal of the built in store is not reverted`() = runTest {
         removedFlag.set(true)
 
         interactor.invoke().isSuccess shouldBe true
