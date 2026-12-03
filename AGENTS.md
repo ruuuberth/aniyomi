@@ -26,6 +26,15 @@ fork. This file plus the code is the source of truth.
 - The config is repo-local: a fresh clone has no identity until you set it again. Verify with
   `git config --local --get user.email` before committing.
 
+## Pull requests (hard rule)
+
+- **Ask the user before merging a pull request.** A merge needs their explicit instruction in the conversation
+  ("merge it", "mergea el PR"); green checks, a finished task or a general "go ahead" are not merge approval.
+- Once the merge is approved: confirm the PR is `mergeable` and the required checks pass on the current head,
+  merge it the way the repo does it (squash, so `main` keeps one commit per PR), and close the linked issue
+  through the PR body (`Closes #N`) instead of closing it by hand.
+- Opening the PR, pushing its branch and watching its checks are fine on their own; the merge is the user's call.
+
 ## Tests first and immutable (hard rule)
 
 - **Write the test before the production code, never the other way round**: bug → failing regression test →
