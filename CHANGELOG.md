@@ -10,6 +10,19 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [v0.19.6] - 2026-12-03
+
+### Added
+
+- The built-in **Ruuberth Extensions** repository is now available automatically on first start, so a fresh
+  installation can discover and install extensions without configuring a repository manually. Existing custom
+  repositories are preserved, and removing the built-in repository is respected.
+
+### Fixed
+
+- A temporary network failure while registering the built-in extension repository is now retried by the regular
+  repository update flow instead of requiring the app to be restarted.
+
 ## [v0.19.5] - 2026-11-30
 
 ### Fixed
