@@ -157,12 +157,10 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             .onStart { downloadStatusPoller.start(installScope, id) }
             .transformWhile {
                 emit(it)
-                // Stop when the application is installed or errors
                 !it.isCompleted()
             }
             .onCompletion {
                 downloadStatusPoller.stop(id)
-                // Always notify on main thread
                 withUIContext {
                     deleteDownload(id, preserveForRetry = true)
                 }
