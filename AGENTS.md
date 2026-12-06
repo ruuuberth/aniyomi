@@ -224,3 +224,17 @@ Removing features must not break existing user data or old backups:
 - **Trackers shipped**: myAnimeList, aniList, kitsu, shikimori, bangumi, simkl, jellyfin.
 - **Anime "chapters"**: video chapters in the player (`ChapterType` in `source-api`, `ChaptersSheet`, `AniSkipApi`)
   are a legitimate anime feature — keep them.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as GitHub issues in `ruuuberth/aniyomi`, driven with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
