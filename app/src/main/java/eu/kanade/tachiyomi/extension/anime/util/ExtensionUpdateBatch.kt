@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.anime.util
 
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
@@ -9,6 +10,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 
 internal class ExtensionUpdateBatch(private val maxConcurrent: Int) {
 
@@ -31,7 +34,7 @@ internal class ExtensionUpdateBatch(private val maxConcurrent: Int) {
         if (isRunning) return false
         if (extensions.isEmpty()) return false
 
-        val job = scope.launch {
+        val job = finiteWorkScope(scope).launch {
             onRunningChanged(true)
             try {
                 val semaphore = Semaphore(maxConcurrent)
@@ -56,5 +59,12 @@ internal class ExtensionUpdateBatch(private val maxConcurrent: Int) {
         }
         runningJob = job
         return true
+    }
+
+    private fun finiteWorkScope(scope: CoroutineScope): CoroutineScope {
+        val parentJob = scope.coroutineContext[Job] ?: EmptyCoroutineContext
+        val dispatcher = scope.coroutineContext[ContinuationInterceptor] ?: EmptyCoroutineContext
+        val exceptionHandler = scope.coroutineContext[CoroutineExceptionHandler] ?: EmptyCoroutineContext
+        return CoroutineScope(parentJob + dispatcher + exceptionHandler)
     }
 }
