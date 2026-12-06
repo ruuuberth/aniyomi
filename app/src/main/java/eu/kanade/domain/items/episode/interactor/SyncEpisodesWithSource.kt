@@ -21,7 +21,6 @@ import tachiyomi.domain.items.episode.repository.EpisodeRepository
 import tachiyomi.domain.items.episode.service.EpisodeRecognition
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.source.local.entries.anime.isLocal
-import java.lang.Long.max
 import java.time.ZonedDateTime
 import java.util.TreeSet
 
@@ -77,10 +76,6 @@ class SyncEpisodesWithSource(
             }
         }
 
-        // Used to not set upload date of older episodes
-        // to a higher value than newer episodes
-        var maxSeenUploadDate = 0L
-
         for (sourceEpisode in sourceEpisodes) {
             var episode = sourceEpisode
 
@@ -102,14 +97,7 @@ class SyncEpisodesWithSource(
             val dbEpisode = dbEpisodes.find { it.url == episode.url }
 
             if (dbEpisode == null) {
-                val toAddEpisode = if (episode.dateUpload == 0L) {
-                    val altDateUpload = if (maxSeenUploadDate == 0L) nowMillis else maxSeenUploadDate
-                    episode.copy(dateUpload = altDateUpload)
-                } else {
-                    maxSeenUploadDate = max(maxSeenUploadDate, sourceEpisode.dateUpload)
-                    episode
-                }
-                newEpisodes.add(toAddEpisode)
+                newEpisodes.add(episode)
             } else {
                 if (shouldUpdateDbEpisode.await(dbEpisode, episode)) {
                     val shouldRenameEpisode = downloadProvider.isEpisodeDirNameChanged(
