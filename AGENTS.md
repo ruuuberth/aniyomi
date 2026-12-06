@@ -65,6 +65,13 @@ Both compile the published variant, so a `build.gradle.kts` change to the `es` b
 every PR. The tag-signed upstream release steps were dropped with the old combined workflow: they were gated
 on `aniyomiorg/aniyomi` and could never run here — this fork publishes through `anime_only_release.yml`.
 
+`.github/workflows/opencode-review.yml` ("OpenCode Review") is not a check: it delegates to the reusable
+`ruuuberth/engineering-standards/.github/workflows/opencode-review.yml` (pinned by commit SHA) after "Format"
+completes on a PR, or on an `/open-code-review` comment, to post LLM review comments. It needs the
+`OCR_LLM_URL`/`OCR_LLM_AUTH_TOKEN` secrets and the `OCR_LLM_MODEL`/`OCR_LLM_USE_ANTHROPIC` variables, and
+skips itself while `OCR_LLM_MODEL` is empty. `workflow_run` only fires from the default branch, so it is
+inactive until merged to `main`.
+
 ```sh
 ./gradlew spotlessCheck        # ktlint 1.7.0 via Spotless; spotlessApply to fix
 ./gradlew assembleDebug        # fast local build
