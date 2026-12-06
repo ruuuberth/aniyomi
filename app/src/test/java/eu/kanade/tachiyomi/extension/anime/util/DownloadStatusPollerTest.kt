@@ -1,0 +1,162 @@
+package eu.kanade.tachiyomi.extension.anime.util
+
+import android.app.DownloadManager
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.seconds
+
+class DownloadStatusPollerTest {
+
+    @Test
+    fun `queries every tracked download in a single request`() = runTest {
+        val queries = mutableListOf<List<Long>>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { ids ->
+                queries += ids.toList()
+                ids.associateWith { DownloadManager.STATUS_RUNNING }
+            },
+            onStatus = { _, _ -> false },
+        )
+
+        poller.start(this, 1)
+        poller.start(this, 2)
+        runCurrent()
+
+        queries shouldBe listOf(listOf(1L, 2L))
+
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        queries shouldBe listOf(listOf(1L, 2L), listOf(1L, 2L))
+
+        poller.stop(1)
+        poller.stop(2)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `an id reported as finished stops being polled`() = runTest {
+        val queries = mutableListOf<List<Long>>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { ids ->
+                queries += ids.toList()
+                ids.associateWith {
+                    if (it == 2L) DownloadManager.STATUS_SUCCESSFUL else DownloadManager.STATUS_RUNNING
+                }
+            },
+            onStatus = { _, status -> status == DownloadManager.STATUS_SUCCESSFUL },
+        )
+
+        poller.start(this, 1)
+        poller.start(this, 2)
+        runCurrent()
+
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        queries shouldBe listOf(listOf(1L, 2L), listOf(1L))
+
+        poller.stop(1)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a download missing from the query is reported once and dropped`() = runTest {
+        val queries = mutableListOf<List<Long>>()
+        val reports = mutableListOf<Pair<Long, Int>>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { ids ->
+                queries += ids.toList()
+                emptyMap()
+            },
+            onStatus = { id, status ->
+                reports += id to status
+                true
+            },
+        )
+
+        poller.start(this, 42)
+        advanceUntilIdle()
+
+        reports shouldBe listOf(42L to DownloadStatusPoller.DOWNLOAD_MISSING)
+        queries shouldBe listOf(listOf(42L))
+    }
+
+    @Test
+    fun `a failing query is retried on the next interval`() = runTest {
+        var calls = 0
+        val reports = mutableListOf<Int>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = {
+                calls++
+                if (calls == 1) error("query failed")
+                mapOf(1L to DownloadManager.STATUS_RUNNING)
+            },
+            onStatus = { _, status ->
+                reports += status
+                false
+            },
+        )
+
+        poller.start(this, 1)
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        calls shouldBe 2
+        reports shouldBe listOf(DownloadManager.STATUS_RUNNING)
+
+        poller.stop(1)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a stopped download is no longer reported`() = runTest {
+        val reports = mutableListOf<Long>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { ids -> ids.associateWith { DownloadManager.STATUS_RUNNING } },
+            onStatus = { id, _ ->
+                reports += id
+                false
+            },
+        )
+
+        poller.start(this, 7)
+        runCurrent()
+        poller.stop(7)
+
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        reports shouldBe listOf(7L)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `tracking a new download after the loop drains starts polling again`() = runTest {
+        val queries = mutableListOf<List<Long>>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { ids ->
+                queries += ids.toList()
+                ids.associateWith { DownloadManager.STATUS_RUNNING }
+            },
+            onStatus = { _, _ -> false },
+        )
+
+        poller.start(this, 1)
+        runCurrent()
+        poller.stop(1)
+        advanceUntilIdle()
+
+        poller.start(this, 2)
+        runCurrent()
+
+        queries shouldBe listOf(listOf(1L), listOf(2L))
+
+        poller.stop(2)
+        advanceUntilIdle()
+    }
+}
