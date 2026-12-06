@@ -185,4 +185,22 @@ class DownloadStatusPollerTest {
         poller.stop(5)
         advanceUntilIdle()
     }
+
+    @Test
+    fun `a failing query is reported before being retried`() = runTest {
+        val errors = mutableListOf<String>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { error("query failed") },
+            onStatus = { _, _ -> false },
+            onError = { errors += it.message.orEmpty() },
+        )
+
+        poller.start(this, 1)
+        runCurrent()
+
+        errors shouldBe listOf("query failed")
+
+        poller.stop(1)
+        advanceUntilIdle()
+    }
 }

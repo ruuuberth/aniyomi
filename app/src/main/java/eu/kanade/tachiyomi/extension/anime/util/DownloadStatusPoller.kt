@@ -12,6 +12,7 @@ import kotlin.time.Duration.Companion.seconds
 internal class DownloadStatusPoller(
     private val queryStatuses: (LongArray) -> Map<Long, Int>,
     private val onStatus: (Long, Int) -> Boolean,
+    private val onError: (Exception) -> Unit = {},
     private val pollInterval: Duration = 1.seconds,
 ) {
 
@@ -46,7 +47,8 @@ internal class DownloadStatusPoller(
                     queryStatuses(ids)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    onError(e)
                     null
                 }
 

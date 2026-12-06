@@ -88,6 +88,9 @@ internal class AnimeExtensionInstaller(private val context: Context) {
     private val downloadStatusPoller = DownloadStatusPoller(
         queryStatuses = ::queryDownloadStatuses,
         onStatus = ::onPolledStatus,
+        onError = { e ->
+            logcat(LogPriority.ERROR, e) { "Failed to query extension download statuses" }
+        },
     )
 
     private val extensionInstaller = Injekt.get<BasePreferences>().extensionInstaller()
