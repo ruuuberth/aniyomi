@@ -21,12 +21,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import java.util.concurrent.atomic.AtomicInteger
 
 class PackageInstallerInstallerAnime(private val service: Service) : InstallerAnime(service) {
 
     private val packageInstaller = service.packageManager.packageInstaller
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val installScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val copiesInProgress = AtomicInteger(0)
 
     private val packageActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -83,13 +86,12 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
             }
             packageInstaller.createSession(installParams).also { activeSession.start(entry, it) }
         } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
-            activeSession.abandon()
-            continueQueue(InstallStep.Error)
+            failInstall(entry, e)
             return
         }
 
-        scope.launch {
+        copiesInProgress.incrementAndGet()
+        installScope.launch {
             try {
                 val fileSize = service.getUriSize(entry.uri) ?: throw IllegalStateException()
                 val inputStream = service.contentResolver.openInputStream(entry.uri) ?: throw IllegalStateException()
@@ -112,14 +114,23 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
-                activeSession.abandon()
-                continueQueue(InstallStep.Error)
+                failInstall(entry, e)
+            } finally {
+                copiesInProgress.decrementAndGet()
             }
         }
     }
 
+    private fun failInstall(entry: Entry, error: Exception) {
+        logcat(LogPriority.ERROR, error) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
+        activeSession.abandon()
+        continueQueue(InstallStep.Error)
+    }
+
     override fun cancelEntry(entry: Entry): Boolean {
+        if (copiesInProgress.get() > 0 && activeSession.value?.first == entry) {
+            return false
+        }
         activeSession.value?.let { (activeEntry, _) ->
             if (activeEntry == entry) {
                 activeSession.abandon()
@@ -132,7 +143,7 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
     }
 
     override fun onDestroy() {
-        scope.cancel()
+        installScope.cancel()
         activeSession.abandon()
         service.unregisterReceiver(packageActionReceiver)
         super.onDestroy()

@@ -454,7 +454,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             unregister = activeDownloads.isEmpty() && recoveredDownloads.isEmpty()
         }
 
-        if (!keepForRetry && !installing) {
+        if (shouldRemoveDownloadRow(installing, keepForRetry)) {
             downloadManager.remove(downloadId)
         }
         if (unregister) {
@@ -578,3 +578,6 @@ internal class AnimeExtensionInstaller(private val context: Context) {
         private const val DOWNLOAD_MISSING = -1
     }
 }
+
+internal fun shouldRemoveDownloadRow(installing: Boolean, keepForRetry: Boolean): Boolean =
+    !installing && !keepForRetry

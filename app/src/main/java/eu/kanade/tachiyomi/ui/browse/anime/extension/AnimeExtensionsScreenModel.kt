@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
@@ -178,17 +179,21 @@ class AnimeExtensionsScreenModel(
                 logcat(LogPriority.ERROR, error) { "Failed to update ${extension.pkgName}" }
             },
         ) { extension ->
-            extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            withIOContext {
+                extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            }
         }
     }
 
     fun installExtension(extension: AnimeExtension.Available) {
+        if (updateBatch.isRunning) return
         screenModelScope.launchIO {
             extensionManager.installExtension(extension).collectToInstallUpdate(extension)
         }
     }
 
     fun updateExtension(extension: AnimeExtension.Installed) {
+        if (updateBatch.isRunning) return
         screenModelScope.launchIO {
             extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
         }

@@ -27,9 +27,9 @@ internal class ExtensionUpdateBatch(private val maxConcurrent: Int) {
         onRunningChanged: (Boolean) -> Unit = {},
         onUpdateFailed: (AnimeExtension.Installed, Exception) -> Unit = { _, _ -> },
         update: suspend (AnimeExtension.Installed) -> Unit,
-    ): Job? {
-        if (isRunning) return runningJob
-        if (extensions.isEmpty()) return null
+    ): Boolean {
+        if (isRunning) return false
+        if (extensions.isEmpty()) return false
 
         val job = scope.launch {
             onRunningChanged(true)
@@ -55,6 +55,6 @@ internal class ExtensionUpdateBatch(private val maxConcurrent: Int) {
             }
         }
         runningJob = job
-        return job
+        return true
     }
 }

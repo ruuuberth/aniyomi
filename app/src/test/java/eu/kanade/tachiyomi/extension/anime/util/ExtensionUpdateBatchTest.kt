@@ -53,7 +53,8 @@ class ExtensionUpdateBatchTest {
 
         runCurrent()
 
-        second shouldBe first
+        first shouldBe true
+        second shouldBe false
         calls.get() shouldBe 1
 
         gate.complete(Unit)
