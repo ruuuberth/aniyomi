@@ -1,0 +1,63 @@
+name: OpenCode Review
+
+# Revisión de PRs con OpenCode Review (OCR).
+#
+# Este repo no aloja la lógica de revisión: consume el workflow reutilizable de
+# ruuuberth/engineering-standards, donde viven la versión de OCR, la resolución
+# de refs y el gate de autoría del relanzamiento por comentario.
+#
+# Configuración necesaria en Settings → Secrets and variables → Actions:
+#
+#   secret   OCR_LLM_URL             endpoint del proveedor LLM
+#   secret   OCR_LLM_AUTH_TOKEN      token del proveedor (mapeado a OCR_LLM_TOKEN)
+#   variable OCR_LLM_MODEL           nombre del modelo (input obligatorio del callee)
+#   variable OCR_LLM_USE_ANTHROPIC   'true' = Anthropic; ausente = 'false'
+#
+# Dispara de dos formas:
+#
+#   - `workflow_run`: revisión automática al terminar el workflow "Format" de un PR.
+#   - `issue_comment`: relanzamiento manual con `/open-code-review`, limitado a
+#     OWNER/MEMBER/COLLABORATOR por el gate del reusable.
+#
+# No se usa `pull_request_target`: GitHub no resuelve un workflow reutilizable de
+# OTRO repositorio bajo ese evento (la llamada falla con `startup_failure` y
+# `referenced_workflows` vacío). `workflow_run` sí lo resuelve y además tiene
+# acceso a los secrets.
+#
+# Seguridad: ningún step ejecuta código del PR; el único job delega en el
+# reusable, que hace checkout de la rama BASE y lee los blobs del head como
+# objetos git.
+
+on:
+  workflow_run:
+    workflows: ["Format"]
+    types: [completed]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    name: OpenCode Review
+    # Sin OCR_LLM_MODEL el callee no puede arrancar (input obligatorio): el job
+    # se salta en vez de dejar en rojo todos los PRs mientras falte configuración.
+    # Los pushes a main también se ignoran: workflow_run dispara para cualquier
+    # run de "Format", no solo para PRs.
+    if: >-
+      vars.OCR_LLM_MODEL != ''
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request')
+    uses: ruuuberth/engineering-standards/.github/workflows/opencode-review.yml@209b0c7b09d8a3340aaef2da5311322c70efc226 # v1.0.1
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      llm-model: ${{ vars.OCR_LLM_MODEL }}
+      # Vacío selecciona Anthropic en la acción: default explícito para no
+      # activarlo por olvidar la variable.
+      llm-use-anthropic: ${{ vars.OCR_LLM_USE_ANTHROPIC || 'false' }}
+    secrets:
+      OCR_LLM_URL: ${{ secrets.OCR_LLM_URL }}
+      OCR_LLM_AUTH_TOKEN: ${{ secrets.OCR_LLM_AUTH_TOKEN }}
