@@ -159,4 +159,30 @@ class DownloadStatusPollerTest {
         poller.stop(2)
         advanceUntilIdle()
     }
+
+    @Test
+    fun `starting the same download twice tracks it once`() = runTest {
+        val queries = mutableListOf<List<Long>>()
+        val reports = mutableListOf<Long>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { ids ->
+                queries += ids.toList()
+                ids.associateWith { DownloadManager.STATUS_RUNNING }
+            },
+            onStatus = { id, _ ->
+                reports += id
+                false
+            },
+        )
+
+        poller.start(this, 5)
+        poller.start(this, 5)
+        runCurrent()
+
+        queries shouldBe listOf(listOf(5L))
+        reports shouldBe listOf(5L)
+
+        poller.stop(5)
+        advanceUntilIdle()
+    }
 }

@@ -158,6 +158,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
                 !it.isCompleted()
             }
             .onCompletion {
+                downloadStatusPoller.stop(id)
                 // Always notify on main thread
                 withUIContext {
                     deleteDownload(id, preserveForRetry = true)
