@@ -203,4 +203,28 @@ class DownloadStatusPollerTest {
         poller.stop(1)
         advanceUntilIdle()
     }
+
+    @Test
+    fun `stopping the last download releases the loop immediately`() = runTest {
+        val queries = mutableListOf<List<Long>>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = { ids ->
+                queries += ids.toList()
+                ids.associateWith { DownloadManager.STATUS_RUNNING }
+            },
+            onStatus = { _, _ -> false },
+        )
+
+        poller.start(this, 1)
+        runCurrent()
+
+        poller.stop(1)
+        poller.start(this, 2)
+        runCurrent()
+
+        queries shouldBe listOf(listOf(1L), listOf(2L))
+
+        poller.stop(2)
+        advanceUntilIdle()
+    }
 }

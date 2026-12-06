@@ -29,7 +29,13 @@ internal class DownloadStatusPoller(
     }
 
     fun stop(id: Long) {
-        synchronized(lock) { trackedIds -= id }
+        synchronized(lock) {
+            trackedIds -= id
+            if (trackedIds.isEmpty()) {
+                pollingJob?.cancel()
+                pollingJob = null
+            }
+        }
     }
 
     private suspend fun pollUntilDrained() {
