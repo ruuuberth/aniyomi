@@ -19,7 +19,7 @@ class DownloadStatusPollerTest {
                 queries += ids.toList()
                 ids.associateWith { DownloadManager.STATUS_RUNNING }
             },
-            onStatus = { _, _ -> false },
+            onStatus = { _, _ -> DownloadStatusPoller.Outcome.Continue },
         )
 
         poller.start(this, 1)
@@ -48,7 +48,13 @@ class DownloadStatusPollerTest {
                     if (it == 2L) DownloadManager.STATUS_SUCCESSFUL else DownloadManager.STATUS_RUNNING
                 }
             },
-            onStatus = { _, status -> status == DownloadManager.STATUS_SUCCESSFUL },
+            onStatus = { _, status ->
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    DownloadStatusPoller.Outcome.Finished
+                } else {
+                    DownloadStatusPoller.Outcome.Continue
+                }
+            },
         )
 
         poller.start(this, 1)
@@ -75,7 +81,7 @@ class DownloadStatusPollerTest {
             },
             onStatus = { id, status ->
                 reports += id to status
-                true
+                DownloadStatusPoller.Outcome.Finished
             },
         )
 
@@ -98,7 +104,7 @@ class DownloadStatusPollerTest {
             },
             onStatus = { _, status ->
                 reports += status
-                false
+                DownloadStatusPoller.Outcome.Continue
             },
         )
 
@@ -120,7 +126,7 @@ class DownloadStatusPollerTest {
             queryStatuses = { ids -> ids.associateWith { DownloadManager.STATUS_RUNNING } },
             onStatus = { id, _ ->
                 reports += id
-                false
+                DownloadStatusPoller.Outcome.Continue
             },
         )
 
@@ -143,7 +149,7 @@ class DownloadStatusPollerTest {
                 queries += ids.toList()
                 ids.associateWith { DownloadManager.STATUS_RUNNING }
             },
-            onStatus = { _, _ -> false },
+            onStatus = { _, _ -> DownloadStatusPoller.Outcome.Continue },
         )
 
         poller.start(this, 1)
@@ -171,7 +177,7 @@ class DownloadStatusPollerTest {
             },
             onStatus = { id, _ ->
                 reports += id
-                false
+                DownloadStatusPoller.Outcome.Continue
             },
         )
 
@@ -191,7 +197,7 @@ class DownloadStatusPollerTest {
         val errors = mutableListOf<String>()
         val poller = DownloadStatusPoller(
             queryStatuses = { error("query failed") },
-            onStatus = { _, _ -> false },
+            onStatus = { _, _ -> DownloadStatusPoller.Outcome.Continue },
             onError = { errors += it.message.orEmpty() },
         )
 
@@ -212,7 +218,7 @@ class DownloadStatusPollerTest {
                 queries += ids.toList()
                 ids.associateWith { DownloadManager.STATUS_RUNNING }
             },
-            onStatus = { _, _ -> false },
+            onStatus = { _, _ -> DownloadStatusPoller.Outcome.Continue },
         )
 
         poller.start(this, 1)

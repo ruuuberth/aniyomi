@@ -167,23 +167,23 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             }
     }
 
-    private fun onPolledStatus(id: Long, status: Int): Boolean {
+    private fun onPolledStatus(id: Long, status: Int): DownloadStatusPoller.Outcome {
         when (status) {
             DownloadManager.STATUS_PENDING -> updateInstallStep(id, InstallStep.Pending)
             DownloadManager.STATUS_RUNNING -> updateInstallStep(id, InstallStep.Downloading)
             DownloadManager.STATUS_SUCCESSFUL -> {
                 updateInstallStep(id, InstallStep.Installing)
                 onDownloadComplete(id)
+                return DownloadStatusPoller.Outcome.Finished
             }
             DownloadManager.STATUS_FAILED, DownloadStatusPoller.DOWNLOAD_MISSING -> {
                 updateInstallStep(id, InstallStep.Error)
+                return DownloadStatusPoller.Outcome.Finished
             }
-            else -> return false
+            else -> return DownloadStatusPoller.Outcome.Continue
         }
 
-        return status == DownloadManager.STATUS_SUCCESSFUL ||
-            status == DownloadManager.STATUS_FAILED ||
-            status == DownloadStatusPoller.DOWNLOAD_MISSING
+        return DownloadStatusPoller.Outcome.Continue
     }
 
     private fun queryDownloadStatuses(ids: LongArray): Map<Long, Int> {

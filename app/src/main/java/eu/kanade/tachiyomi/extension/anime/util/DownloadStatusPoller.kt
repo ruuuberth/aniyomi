@@ -11,10 +11,15 @@ import kotlin.time.Duration.Companion.seconds
 
 internal class DownloadStatusPoller(
     private val queryStatuses: (LongArray) -> Map<Long, Int>,
-    private val onStatus: (Long, Int) -> Boolean,
+    private val onStatus: (Long, Int) -> Outcome,
     private val onError: (Exception) -> Unit = {},
     private val pollInterval: Duration = 1.seconds,
 ) {
+
+    enum class Outcome {
+        Continue,
+        Finished,
+    }
 
     private val lock = Any()
     private val trackedIds = mutableSetOf<Long>()
@@ -62,7 +67,7 @@ internal class DownloadStatusPoller(
                     for (id in ids) {
                         if (synchronized(lock) { id !in trackedIds }) continue
                         val status = statuses[id] ?: DOWNLOAD_MISSING
-                        if (onStatus(id, status)) {
+                        if (onStatus(id, status) == Outcome.Finished) {
                             synchronized(lock) { trackedIds -= id }
                         }
                     }
