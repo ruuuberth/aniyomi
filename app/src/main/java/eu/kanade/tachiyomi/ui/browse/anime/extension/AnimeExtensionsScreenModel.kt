@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
+import eu.kanade.tachiyomi.extension.anime.util.ExtensionUpdateBatch
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +29,10 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -42,6 +46,7 @@ class AnimeExtensionsScreenModel(
 ) : StateScreenModel<AnimeExtensionsScreenModel.State>(State()) {
 
     private val currentDownloads = MutableStateFlow<Map<String, InstallStep>>(hashMapOf())
+    private val updateBatch = ExtensionUpdateBatch(MAX_CONCURRENT_EXTENSION_UPDATES)
 
     init {
         val context = Injekt.get<Application>()
@@ -159,22 +164,36 @@ class AnimeExtensionsScreenModel(
     }
 
     fun updateAllExtensions() {
-        screenModelScope.launchIO {
-            state.value.items.values.flatten()
-                .map { it.extension }
-                .filterIsInstance<AnimeExtension.Installed>()
-                .filter { it.hasUpdate }
-                .forEach(::updateExtension)
+        val extensions = state.value.items.values
+            .flatten()
+            .map { it.extension }
+            .filterIsInstance<AnimeExtension.Installed>()
+            .filter { it.hasUpdate }
+        updateBatch.start(
+            scope = screenModelScope,
+            extensions = extensions,
+            onRunningChanged = { running ->
+                mutableState.update { it.copy(isUpdatingAll = running) }
+            },
+            onUpdateFailed = { extension, error ->
+                logcat(LogPriority.ERROR, error) { "Failed to update ${extension.pkgName}" }
+            },
+        ) { extension ->
+            withIOContext {
+                extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            }
         }
     }
 
     fun installExtension(extension: AnimeExtension.Available) {
+        if (updateBatch.isRunning) return
         screenModelScope.launchIO {
             extensionManager.installExtension(extension).collectToInstallUpdate(extension)
         }
     }
 
     fun updateExtension(extension: AnimeExtension.Installed) {
+        if (updateBatch.isRunning) return
         screenModelScope.launchIO {
             extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
         }
@@ -228,6 +247,7 @@ class AnimeExtensionsScreenModel(
         val updates: Int = 0,
         val installer: BasePreferences.ExtensionInstaller? = null,
         val searchQuery: String? = null,
+        val isUpdatingAll: Boolean = false,
     ) {
         val isEmpty = items.isEmpty()
     }
@@ -245,3 +265,5 @@ object AnimeExtensionUiModel {
         val installStep: InstallStep,
     )
 }
+
+private const val MAX_CONCURRENT_EXTENSION_UPDATES = 1

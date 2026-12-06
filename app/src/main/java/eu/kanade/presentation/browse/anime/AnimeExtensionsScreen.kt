@@ -181,7 +181,10 @@ private fun AnimeExtensionContent(
                         val action: @Composable RowScope.() -> Unit =
                             if (header.textRes == MR.strings.ext_updates_pending) {
                                 {
-                                    Button(onClick = { onClickUpdateAll() }) {
+                                    Button(
+                                        onClick = { onClickUpdateAll() },
+                                        enabled = !state.isUpdatingAll,
+                                    ) {
                                         Text(
                                             text = stringResource(MR.strings.ext_update_all),
                                             style = LocalTextStyle.current.copy(
@@ -222,6 +225,7 @@ private fun AnimeExtensionContent(
                 AnimeExtensionItem(
                     item = item,
                     modifier = Modifier.animateItemFastScroll(),
+                    installActionsEnabled = !state.isUpdatingAll,
                     onClickItem = {
                         when (it) {
                             is AnimeExtension.Available -> onInstallExtension(it)
@@ -284,6 +288,7 @@ private fun AnimeExtensionItem(
     onLongClickItem: (AnimeExtension) -> Unit,
     onClickItemCancel: (AnimeExtension) -> Unit,
     onClickItemAction: (AnimeExtension) -> Unit,
+    installActionsEnabled: Boolean,
     modifier: Modifier = Modifier,
     onClickItemSecondaryAction: (AnimeExtension) -> Unit,
 ) {
@@ -326,6 +331,7 @@ private fun AnimeExtensionItem(
             AnimeExtensionItemActions(
                 extension = extension,
                 installStep = installStep,
+                installActionsEnabled = installActionsEnabled,
                 onClickItemCancel = onClickItemCancel,
                 onClickItemAction = onClickItemAction,
                 onClickItemSecondaryAction = onClickItemSecondaryAction,
@@ -435,6 +441,7 @@ private fun AnimeExtensionItemContent(
 private fun AnimeExtensionItemActions(
     extension: AnimeExtension,
     installStep: InstallStep,
+    installActionsEnabled: Boolean,
     modifier: Modifier = Modifier,
     onClickItemCancel: (AnimeExtension) -> Unit = {},
     onClickItemAction: (AnimeExtension) -> Unit = {},
@@ -473,7 +480,7 @@ private fun AnimeExtensionItemActions(
                             )
                         }
 
-                        if (extension.hasUpdate) {
+                        if (extension.hasUpdate && installActionsEnabled) {
                             IconButton(onClick = { onClickItemAction(extension) }) {
                                 Icon(
                                     imageVector = Icons.Outlined.GetApp,
@@ -502,11 +509,13 @@ private fun AnimeExtensionItemActions(
                             }
                         }
 
-                        IconButton(onClick = { onClickItemAction(extension) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.GetApp,
-                                contentDescription = stringResource(MR.strings.ext_install),
-                            )
+                        if (installActionsEnabled) {
+                            IconButton(onClick = { onClickItemAction(extension) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.GetApp,
+                                    contentDescription = stringResource(MR.strings.ext_install),
+                                )
+                            }
                         }
                     }
                 }

@@ -18,6 +18,9 @@ import eu.kanade.tachiyomi.extension.anime.installer.InstallerAnime
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
@@ -46,6 +50,8 @@ internal class AnimeExtensionInstaller(private val context: Context) {
      * The system's download manager
      */
     private val downloadManager = context.getSystemService<DownloadManager>()!!
+
+    private val installScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
      * The broadcast receiver which listens to download completion events.
@@ -232,35 +238,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
 
                     context.startActivity(intent)
                 }
-                BasePreferences.ExtensionInstaller.PRIVATE -> {
-                    val extensionManager = Injekt.get<AnimeExtensionManager>()
-                    val tempFile = File(context.cacheDir, "temp_$downloadId")
-
-                    if (tempFile.exists() && !tempFile.delete()) {
-                        // Unlikely but just in case
-                        extensionManager.updateInstallStep(downloadId, InstallStep.Error)
-                        return
-                    }
-
-                    try {
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            tempFile.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-
-                        if (AnimeExtensionLoader.installPrivateExtensionFile(context, tempFile)) {
-                            extensionManager.updateInstallStep(downloadId, InstallStep.Installed)
-                        } else {
-                            extensionManager.updateInstallStep(downloadId, InstallStep.Error)
-                        }
-                    } catch (e: Exception) {
-                        logcat(LogPriority.ERROR, e) { "Failed to read downloaded extension file." }
-                        extensionManager.updateInstallStep(downloadId, InstallStep.Error)
-                    }
-
-                    tempFile.delete()
-                }
+                BasePreferences.ExtensionInstaller.PRIVATE -> installPrivateApk(downloadId, uri)
                 else -> {
                     val intent =
                         AnimeExtensionInstallService.getIntent(context, downloadId, uri, installer)
@@ -274,6 +252,38 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             logcat(LogPriority.ERROR, e) { "Failed to start extension installer for $downloadId" }
             synchronized(downloadLock) { downloadsToRetry.add(downloadId) }
             updateInstallStep(downloadId, InstallStep.Error)
+        }
+    }
+
+    private fun installPrivateApk(downloadId: Long, uri: Uri) {
+        installScope.launch {
+            val extensionManager = Injekt.get<AnimeExtensionManager>()
+            val tempFile = File(context.cacheDir, "temp_$downloadId")
+
+            if (tempFile.exists() && !tempFile.delete()) {
+                // Unlikely but just in case
+                extensionManager.updateInstallStep(downloadId, InstallStep.Error)
+                return@launch
+            }
+
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    tempFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+
+                if (AnimeExtensionLoader.installPrivateExtensionFile(context, tempFile)) {
+                    extensionManager.updateInstallStep(downloadId, InstallStep.Installed)
+                } else {
+                    extensionManager.updateInstallStep(downloadId, InstallStep.Error)
+                }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to read downloaded extension file." }
+                extensionManager.updateInstallStep(downloadId, InstallStep.Error)
+            }
+
+            tempFile.delete()
         }
     }
 
@@ -428,10 +438,11 @@ internal class AnimeExtensionInstaller(private val context: Context) {
     private fun deleteDownload(downloadId: Long, preserveForRetry: Boolean = false) {
         val unregister: Boolean
         val keepForRetry: Boolean
+        val installing: Boolean
 
         synchronized(downloadLock) {
+            installing = downloadId in installsInProgress
             downloadsStateFlows.remove(downloadId)
-            installsInProgress.remove(downloadId)
             recoveredDownloads.remove(downloadId)
 
             activeDownloads.entries
@@ -445,7 +456,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             unregister = activeDownloads.isEmpty() && recoveredDownloads.isEmpty()
         }
 
-        if (!keepForRetry) {
+        if (shouldRemoveDownloadRow(installing, keepForRetry)) {
             downloadManager.remove(downloadId)
         }
         if (unregister) {
@@ -569,3 +580,6 @@ internal class AnimeExtensionInstaller(private val context: Context) {
         private const val DOWNLOAD_MISSING = -1
     }
 }
+
+internal fun shouldRemoveDownloadRow(installing: Boolean, keepForRetry: Boolean): Boolean =
+    !installing && !keepForRetry
