@@ -233,4 +233,37 @@ class DownloadStatusPollerTest {
         poller.stop(2)
         advanceUntilIdle()
     }
+
+    @Test
+    fun `consecutive query failures are reported once per streak`() = runTest {
+        var calls = 0
+        val errors = mutableListOf<String>()
+        val poller = DownloadStatusPoller(
+            queryStatuses = {
+                calls++
+                if (calls == 3) {
+                    mapOf(1L to DownloadManager.STATUS_RUNNING)
+                } else {
+                    error("query failed")
+                }
+            },
+            onStatus = { _, _ -> DownloadStatusPoller.Outcome.Continue },
+            onError = { errors += it.message.orEmpty() },
+        )
+
+        poller.start(this, 1)
+        runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        calls shouldBe 4
+        errors shouldBe listOf("query failed", "query failed")
+
+        poller.stop(1)
+        advanceUntilIdle()
+    }
 }

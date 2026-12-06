@@ -44,6 +44,7 @@ internal class DownloadStatusPoller(
     }
 
     private suspend fun pollUntilDrained() {
+        var reportingQueryFailure = false
         try {
             while (true) {
                 val ids = synchronized(lock) {
@@ -59,11 +60,13 @@ internal class DownloadStatusPoller(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    onError(e)
+                    if (!reportingQueryFailure) onError(e)
+                    reportingQueryFailure = true
                     null
                 }
 
                 if (statuses != null) {
+                    reportingQueryFailure = false
                     for (id in ids) {
                         if (synchronized(lock) { id !in trackedIds }) continue
                         val status = statuses[id] ?: DOWNLOAD_MISSING
