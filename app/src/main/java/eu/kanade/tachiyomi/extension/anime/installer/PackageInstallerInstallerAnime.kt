@@ -13,12 +13,20 @@ import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.util.lang.use
 import eu.kanade.tachiyomi.util.system.getParcelableExtraCompat
 import eu.kanade.tachiyomi.util.system.getUriSize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 
 class PackageInstallerInstallerAnime(private val service: Service) : InstallerAnime(service) {
 
     private val packageInstaller = service.packageManager.packageInstaller
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val packageActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -63,7 +71,8 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
     override fun processEntry(entry: Entry) {
         super.processEntry(entry)
         activeSession.complete()
-        try {
+
+        val sessionId = try {
             val installParams = PackageInstaller.SessionParams(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL,
             )
@@ -72,32 +81,41 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
                     PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED,
                 )
             }
-            val sessionId = packageInstaller.createSession(installParams)
-            activeSession.start(entry, sessionId)
-            val fileSize = service.getUriSize(entry.uri) ?: throw IllegalStateException()
-            installParams.setSize(fileSize)
-
-            val inputStream = service.contentResolver.openInputStream(entry.uri) ?: throw IllegalStateException()
-            val session = packageInstaller.openSession(sessionId)
-            val outputStream = session.openWrite(entry.downloadId.toString(), 0, fileSize)
-            session.use {
-                arrayOf(inputStream, outputStream).use {
-                    inputStream.copyTo(outputStream)
-                    session.fsync(outputStream)
-                }
-
-                val intentSender = PendingIntent.getBroadcast(
-                    service,
-                    sessionId,
-                    Intent(INSTALL_ACTION).setPackage(service.packageName),
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
-                ).intentSender
-                session.commit(intentSender)
-            }
+            packageInstaller.createSession(installParams).also { activeSession.start(entry, it) }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
             activeSession.abandon()
             continueQueue(InstallStep.Error)
+            return
+        }
+
+        scope.launch {
+            try {
+                val fileSize = service.getUriSize(entry.uri) ?: throw IllegalStateException()
+                val inputStream = service.contentResolver.openInputStream(entry.uri) ?: throw IllegalStateException()
+                val session = packageInstaller.openSession(sessionId)
+                val outputStream = session.openWrite(entry.downloadId.toString(), 0, fileSize)
+                session.use {
+                    arrayOf(inputStream, outputStream).use {
+                        inputStream.copyTo(outputStream)
+                        session.fsync(outputStream)
+                    }
+
+                    val intentSender = PendingIntent.getBroadcast(
+                        service,
+                        sessionId,
+                        Intent(INSTALL_ACTION).setPackage(service.packageName),
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
+                    ).intentSender
+                    session.commit(intentSender)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
+                activeSession.abandon()
+                continueQueue(InstallStep.Error)
+            }
         }
     }
 
@@ -114,6 +132,7 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
     }
 
     override fun onDestroy() {
+        scope.cancel()
         activeSession.abandon()
         service.unregisterReceiver(packageActionReceiver)
         super.onDestroy()
