@@ -21,14 +21,10 @@ import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -37,7 +33,6 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The installer which installs, updates and uninstalls the extensions.
@@ -89,6 +84,14 @@ internal class AnimeExtensionInstaller(private val context: Context) {
      * kept so the installation can be retried the next time the app is in the foreground.
      */
     private val downloadsToRetry = mutableSetOf<Long>()
+
+    private val downloadStatusPoller = DownloadStatusPoller(
+        queryStatuses = ::queryDownloadStatuses,
+        onStatus = ::onPolledStatus,
+        onError = { e ->
+            logcat(LogPriority.ERROR, e) { "Failed to query extension download statuses" }
+        },
+    )
 
     private val extensionInstaller = Injekt.get<BasePreferences>().extensionInstaller()
 
@@ -150,69 +153,51 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             }
         }
 
-        // Poll download status as a fallback for a lost or early DOWNLOAD_COMPLETE broadcast.
-        val pollStatusFlow = downloadStatusFlow(id).mapNotNull { downloadStatus ->
-            when (downloadStatus) {
-                DownloadManager.STATUS_PENDING -> InstallStep.Pending
-                DownloadManager.STATUS_RUNNING -> InstallStep.Downloading
-                DownloadManager.STATUS_SUCCESSFUL -> {
-                    onDownloadComplete(id)
-                    InstallStep.Installing
-                }
-                DownloadManager.STATUS_FAILED -> {
-                    updateInstallStep(id, InstallStep.Error)
-                    InstallStep.Error
-                }
-                DOWNLOAD_MISSING -> {
-                    updateInstallStep(id, InstallStep.Error)
-                    InstallStep.Error
-                }
-                else -> null
+        return downloadStateFlow
+            .onStart { downloadStatusPoller.start(installScope, id) }
+            .transformWhile {
+                emit(it)
+                !it.isCompleted()
             }
+            .onCompletion {
+                downloadStatusPoller.stop(id)
+                withUIContext {
+                    deleteDownload(id, preserveForRetry = true)
+                }
+            }
+    }
+
+    private fun onPolledStatus(id: Long, status: Int): DownloadStatusPoller.Outcome {
+        when (status) {
+            DownloadManager.STATUS_PENDING -> updateInstallStep(id, InstallStep.Pending)
+            DownloadManager.STATUS_RUNNING -> updateInstallStep(id, InstallStep.Downloading)
+            DownloadManager.STATUS_SUCCESSFUL -> {
+                updateInstallStep(id, InstallStep.Installing)
+                onDownloadComplete(id)
+                return DownloadStatusPoller.Outcome.Finished
+            }
+            DownloadManager.STATUS_FAILED, DownloadStatusPoller.DOWNLOAD_MISSING -> {
+                updateInstallStep(id, InstallStep.Error)
+                return DownloadStatusPoller.Outcome.Finished
+            }
+            else -> return DownloadStatusPoller.Outcome.Continue
         }
 
-        return merge(downloadStateFlow, pollStatusFlow).transformWhile {
-            emit(it)
-            // Stop when the application is installed or errors
-            !it.isCompleted()
-        }.onCompletion {
-            // Always notify on main thread
-            withUIContext {
-                deleteDownload(id, preserveForRetry = true)
+        return DownloadStatusPoller.Outcome.Continue
+    }
+
+    private fun queryDownloadStatuses(ids: LongArray): Map<Long, Int> {
+        val query = DownloadManager.Query().setFilterById(*ids)
+        return downloadManager.query(query).use { cursor ->
+            buildMap {
+                val idColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+                val statusColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                while (cursor.moveToNext()) {
+                    put(cursor.getLong(idColumn), cursor.getInt(statusColumn))
+                }
             }
         }
     }
-
-    /**
-     * Returns a flow that polls the given download id for its status every second, as the
-     * manager doesn't have any notification system. It'll stop once the download finishes.
-     *
-     * @param id The id of the download to poll.
-     */
-    private fun downloadStatusFlow(id: Long): Flow<Int> = flow {
-        val query = DownloadManager.Query().setFilterById(id)
-
-        while (true) {
-            val downloadStatus = downloadManager.query(query).use { cursor ->
-                if (!cursor.moveToFirst()) return@use DOWNLOAD_MISSING
-                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            }
-
-            emit(downloadStatus)
-
-            // Stop polling when the download fails or finishes
-            if (downloadStatus == DownloadManager.STATUS_SUCCESSFUL ||
-                downloadStatus == DownloadManager.STATUS_FAILED ||
-                downloadStatus == DOWNLOAD_MISSING
-            ) {
-                return@flow
-            }
-
-            delay(1.seconds)
-        }
-    }
-        // Ignore duplicate results
-        .distinctUntilChanged()
 
     /**
      * Starts an intent to install the extension at the given uri.
@@ -364,6 +349,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
                 downloadsToRetry.remove(downloadId)
                 installsInProgress.remove(downloadId)
                 recoveredDownloads.remove(downloadId)
+                downloadStatusPoller.stop(downloadId)
                 downloadId to downloadsStateFlows[downloadId]
             }
         } ?: return
@@ -444,6 +430,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             installing = downloadId in installsInProgress
             downloadsStateFlows.remove(downloadId)
             recoveredDownloads.remove(downloadId)
+            downloadStatusPoller.stop(downloadId)
 
             activeDownloads.entries
                 .firstOrNull { it.value == downloadId }
@@ -472,6 +459,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
         installsInProgress.remove(downloadId)
         recoveredDownloads.remove(downloadId)
         downloadsToRetry.remove(downloadId)
+        downloadStatusPoller.stop(downloadId)
         activeDownloads.entries
             .firstOrNull { it.value == downloadId }
             ?.let { activeDownloads.remove(it.key) }
@@ -577,7 +565,6 @@ internal class AnimeExtensionInstaller(private val context: Context) {
     companion object {
         const val APK_MIME = "application/vnd.android.package-archive"
         const val EXTRA_DOWNLOAD_ID = "AnimeExtensionInstaller.extra.DOWNLOAD_ID"
-        private const val DOWNLOAD_MISSING = -1
     }
 }
 

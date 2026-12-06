@@ -149,6 +149,19 @@ wiring). Extension API lives in `source-api`; `presentation-core`/`presentation-
 - `versionName`/`versionCode` live in `app/build.gradle.kts` `defaultConfig`; each release adds a `CHANGELOG.md`
   entry (sections: Added/Changed/Improved/Removed/Fixed/Other).
 
+## Code comments (hard rule)
+
+- **No comments in code.** No line, block, KDoc or docstring comments in Kotlin, shell or any other source file. Agents
+  read this source and must not take a comment as the source of truth over the implementation; names, types and tests
+  carry the meaning. If code needs a comment to be understood, fix the code: rename the symbol, extract a function, add a
+  type or a test.
+- Anything that explains a change, a decision or a "why" belongs in the commit message, the issue or the PR, not in the
+  source.
+- When editing a file that already has comments, do not add new ones; remove one only if your change makes it false.
+- **Exceptions, leave untouched:** type directives, shebangs, generated-file banners, legal notices, lint suppression
+  comments (only when strictly necessary, naming the rule), and the config/env files shipped to users (e.g. `.env`,
+  sample configs), where comments are the documentation.
+
 ## Kotlin/Android gotchas hit in this fork
 
 - `combine(a, b) { x, y -> … }`: after deleting one flow, a single-flow `combine(f) { … }` silently resolves to the
