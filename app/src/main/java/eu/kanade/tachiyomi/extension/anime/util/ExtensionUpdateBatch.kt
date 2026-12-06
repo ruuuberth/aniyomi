@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.extension.anime.util
 
+import androidx.annotation.MainThread
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -13,6 +14,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.EmptyCoroutineContext
 
+@MainThread
 internal class ExtensionUpdateBatch(private val maxConcurrent: Int) {
 
     init {

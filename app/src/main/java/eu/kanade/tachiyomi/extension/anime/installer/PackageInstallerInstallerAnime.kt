@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -114,7 +115,9 @@ class PackageInstallerInstallerAnime(private val service: Service) : InstallerAn
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failInstall(entry, e)
+                withUIContext {
+                    failInstall(entry, e)
+                }
             } finally {
                 copiesInProgress.decrementAndGet()
             }

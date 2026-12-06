@@ -226,62 +226,64 @@ internal class AnimeExtensionInstaller(private val context: Context) {
             downloadsToRetry.remove(downloadId)
         }
 
+        try {
+            when (val installer = extensionInstaller.get()) {
+                BasePreferences.ExtensionInstaller.LEGACY -> {
+                    val intent = Intent(context, AnimeExtensionInstallActivity::class.java)
+                        .setDataAndType(uri, APK_MIME)
+                        .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+                        .setFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+
+                    context.startActivity(intent)
+                }
+                BasePreferences.ExtensionInstaller.PRIVATE -> installPrivateApk(downloadId, uri)
+                else -> {
+                    val intent =
+                        AnimeExtensionInstallService.getIntent(context, downloadId, uri, installer)
+                    ContextCompat.startForegroundService(context, intent)
+                }
+            }
+        } catch (e: Exception) {
+            // Android 12+ can reject a foreground service started from a background download
+            // broadcast. Keep the completed download and fail this attempt cleanly instead of
+            // crashing the app; recoverDownloads() will retry when the app is visible again.
+            logcat(LogPriority.ERROR, e) { "Failed to start extension installer for $downloadId" }
+            synchronized(downloadLock) { downloadsToRetry.add(downloadId) }
+            updateInstallStep(downloadId, InstallStep.Error)
+        }
+    }
+
+    private fun installPrivateApk(downloadId: Long, uri: Uri) {
         installScope.launch {
+            val extensionManager = Injekt.get<AnimeExtensionManager>()
+            val tempFile = File(context.cacheDir, "temp_$downloadId")
+
+            if (tempFile.exists() && !tempFile.delete()) {
+                // Unlikely but just in case
+                extensionManager.updateInstallStep(downloadId, InstallStep.Error)
+                return@launch
+            }
+
             try {
-                when (val installer = extensionInstaller.get()) {
-                    BasePreferences.ExtensionInstaller.LEGACY -> {
-                        val intent = Intent(context, AnimeExtensionInstallActivity::class.java)
-                            .setDataAndType(uri, APK_MIME)
-                            .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
-                            .setFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                            )
-
-                        context.startActivity(intent)
-                    }
-                    BasePreferences.ExtensionInstaller.PRIVATE -> {
-                        val extensionManager = Injekt.get<AnimeExtensionManager>()
-                        val tempFile = File(context.cacheDir, "temp_$downloadId")
-
-                        if (tempFile.exists() && !tempFile.delete()) {
-                            // Unlikely but just in case
-                            extensionManager.updateInstallStep(downloadId, InstallStep.Error)
-                            return@launch
-                        }
-
-                        try {
-                            context.contentResolver.openInputStream(uri)?.use { input ->
-                                tempFile.outputStream().use { output ->
-                                    input.copyTo(output)
-                                }
-                            }
-
-                            if (AnimeExtensionLoader.installPrivateExtensionFile(context, tempFile)) {
-                                extensionManager.updateInstallStep(downloadId, InstallStep.Installed)
-                            } else {
-                                extensionManager.updateInstallStep(downloadId, InstallStep.Error)
-                            }
-                        } catch (e: Exception) {
-                            logcat(LogPriority.ERROR, e) { "Failed to read downloaded extension file." }
-                            extensionManager.updateInstallStep(downloadId, InstallStep.Error)
-                        }
-
-                        tempFile.delete()
-                    }
-                    else -> {
-                        val intent =
-                            AnimeExtensionInstallService.getIntent(context, downloadId, uri, installer)
-                        ContextCompat.startForegroundService(context, intent)
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    tempFile.outputStream().use { output ->
+                        input.copyTo(output)
                     }
                 }
+
+                if (AnimeExtensionLoader.installPrivateExtensionFile(context, tempFile)) {
+                    extensionManager.updateInstallStep(downloadId, InstallStep.Installed)
+                } else {
+                    extensionManager.updateInstallStep(downloadId, InstallStep.Error)
+                }
             } catch (e: Exception) {
-                // Android 12+ can reject a foreground service started from a background download
-                // broadcast. Keep the completed download and fail this attempt cleanly instead of
-                // crashing the app; recoverDownloads() will retry when the app is visible again.
-                logcat(LogPriority.ERROR, e) { "Failed to start extension installer for $downloadId" }
-                synchronized(downloadLock) { downloadsToRetry.add(downloadId) }
-                updateInstallStep(downloadId, InstallStep.Error)
+                logcat(LogPriority.ERROR, e) { "Failed to read downloaded extension file." }
+                extensionManager.updateInstallStep(downloadId, InstallStep.Error)
             }
+
+            tempFile.delete()
         }
     }
 
