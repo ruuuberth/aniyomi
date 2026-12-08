@@ -95,8 +95,12 @@ class CloudflareInterceptor(
                     request: WebResourceRequest,
                     errorResponse: WebResourceResponse,
                 ) {
-                    if (request.isForMainFrame && errorResponse.statusCode in ERROR_CODES) {
-                        challengeFound = true
+                    if (request.isForMainFrame) {
+                        if (errorResponse.statusCode in ERROR_CODES) {
+                            challengeFound = true
+                        } else {
+                            latch.countDown()
+                        }
                     }
                 }
 

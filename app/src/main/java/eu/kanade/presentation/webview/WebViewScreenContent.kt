@@ -98,7 +98,7 @@ fun WebViewScreenContent(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                request ?: return super.shouldOverrideUrlLoading(view, request)
+                request ?: return false
                 val url = request.url.toString()
                 // Don't attempt to open blobs as webpages
                 if (url.startsWith("blob:http")) {
