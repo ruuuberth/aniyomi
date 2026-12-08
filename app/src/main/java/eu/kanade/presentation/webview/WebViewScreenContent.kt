@@ -100,21 +100,15 @@ fun WebViewScreenContent(
             ): Boolean {
                 request ?: return false
                 val url = request.url.toString()
-                // Don't attempt to open blobs as webpages
                 if (url.startsWith("blob:http")) {
                     return false
                 }
-
-                // Ignore intents urls
                 if (url.startsWith("intent://")) {
                     return true
                 }
-
                 if (request.url.scheme != "http" && request.url.scheme != "https") {
                     return false
                 }
-
-                // Continue with request, but with custom headers
                 view?.loadUrl(url, headers)
                 return true
             }
