@@ -106,7 +106,7 @@ fun WebViewScreenContent(
                 if (url.startsWith("intent://")) {
                     return true
                 }
-                if (request.url.scheme != "http" && request.url.scheme != "https") {
+                if (request.url.scheme !in listOf("http", "https")) {
                     return false
                 }
                 view?.loadUrl(url, headers)
