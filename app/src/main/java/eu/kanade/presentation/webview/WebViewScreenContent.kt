@@ -100,9 +100,6 @@ fun WebViewScreenContent(
             ): Boolean {
                 request ?: return false
                 val url = request.url.toString()
-                if (url.startsWith("blob:http")) {
-                    return false
-                }
                 if (url.startsWith("intent://")) {
                     return true
                 }
