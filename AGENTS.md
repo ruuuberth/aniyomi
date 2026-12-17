@@ -101,12 +101,14 @@ inactive until merged to `main`.
   keyed on `gradle/*.versions.toml` (plus a prefix restore key), excluded from setup-gradle's own cache via
   `gradle-home-cache-excludes` — the default setup-gradle key hashes build scripts, so it misses on every build
   file edit. A 429 despite both is transient → `gh run rerun <id> --failed`.
-- **Lint, compilation and tests run in GitHub Actions or Codespaces, never locally.** This workspace (Termux) has
-  no Android SDK, so `./gradlew` cannot run here: push and let CI verify. `Format`, `Build` and `Tests` run in
-  parallel; `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the quick
-  push-to-`main` loop. Inspect with `gh pr checks <n>` / `gh run view <id> --log-failed`.
-- Local checks are limited to cheap syntax validation: `git diff --check`, parsing `*.toml`, and
-  `xmllint`/Python XML parsing of `AndroidManifest.xml`. Do not claim a build or test passed from these.
+- **Lint, compilation and tests run in GitHub Actions.** Push the branch and let CI verify; `Format`, `Build`
+  and `Tests` run in parallel; `Anime-only fast compile` (`:app:compileReleaseKotlin` + `assembleDebug`) is the
+  quick push-to-`main` loop. Inspect with `gh pr checks <n>` / `gh run view <id> --log-failed`.
+- A local `./gradlew` run is only usable when the machine actually has an Android SDK. Never assume one, never
+  report a build, lint or test result you did not run yourself, and never describe the machine's software in
+  this file: that is environment context for the session, not a rule for the project. Without an SDK, local
+  verification is limited to cheap syntax validation: `git diff --check`, parsing `*.toml`, and
+  XML parsing of `AndroidManifest.xml`.
 - `app/src/main/java/eu/kanade/presentation/util/ExceptionFormatter.kt` has one pre-existing
   `context-receiver-list-wrapping` violation that upstream CI tolerates — leave it alone.
 
