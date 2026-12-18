@@ -68,6 +68,7 @@ import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
@@ -2036,7 +2037,11 @@ class PlayerViewModel @JvmOverloads constructor(
         }
 
         val api = AniSkipApi()
-        val malId = AniSkipMalIdResolver { api.getMalIdFromAL(it) }
+        val malId = AniSkipMalIdResolver(
+            myAnimeListId = TrackerManager.MY_ANIME_LIST,
+            aniListId = TrackerManager.ANILIST,
+            resolveAniList = { api.getMalIdFromAL(it) },
+        )
             .resolve(tracks) ?: return null
 
         return api.getResult(malId.toInt(), episodeNumber, duration.toLong())
