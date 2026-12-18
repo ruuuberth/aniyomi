@@ -75,8 +75,8 @@ import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
-import eu.kanade.tachiyomi.ui.player.utils.AniSkipMalIdResolver
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
+import eu.kanade.tachiyomi.ui.player.utils.AniSkipMalIdResolver
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.util.editBackground
@@ -2035,10 +2035,11 @@ class PlayerViewModel @JvmOverloads constructor(
             return null
         }
 
-        val malId = AniSkipMalIdResolver { AniSkipApi().getMalIdFromAL(it) }
+        val api = AniSkipApi()
+        val malId = AniSkipMalIdResolver { api.getMalIdFromAL(it) }
             .resolve(tracks) ?: return null
 
-        return AniSkipApi().getResult(malId.toInt(), episodeNumber, duration.toLong())
+        return api.getResult(malId.toInt(), episodeNumber, duration.toLong())
     }
 
     val introSkipEnabled = playerPreferences.enableSkipIntro().get()
