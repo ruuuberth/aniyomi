@@ -13,13 +13,14 @@ import kotlinx.coroutines.flow.combine
 class TrackerManager(context: Context) {
 
     companion object {
+        const val MY_ANIME_LIST = 1L
         const val ANILIST = 2L
         const val KITSU = 3L
         const val SIMKL = 101L
         const val JELLYFIN = 102L
     }
 
-    val myAnimeList = MyAnimeList(1L)
+    val myAnimeList = MyAnimeList(MY_ANIME_LIST)
     val aniList = Anilist(ANILIST)
     val kitsu = Kitsu(KITSU)
     val shikimori = Shikimori(4L)
